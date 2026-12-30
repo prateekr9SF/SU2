@@ -28,6 +28,8 @@
 #pragma once
 
 #include "CFVMOutput.hpp"
+#include "CNetThrustSection.hpp"
+
 #include "../variables/CVariable.hpp"
 
 /*--- Forward declare to avoid including here. ---*/
@@ -37,6 +39,45 @@ struct CPrimitiveIndices;
 class CFlowOutput : public CFVMOutput{
 protected:
   unsigned long lastInnerIter;
+
+  /* --- Net thrust section data ---*/
+  bool netThrustSectionsReady = false;
+  NetThrustSection::Section netThrustBypass;
+  NetThrustSection::Section netThrustCore;
+
+  /*--- Register the thrust history output ---*/
+  void AddNetThrustOutput(const CConfig* config);
+
+  /*--- Evaluate the total net thrust ---*/
+  void SetNetThrust(const CSolver* const* solver,const CGeometry* geometry,CConfig* config);
+
+  /*--- Construct nozzle integration section ---*/
+  NetThrustSection::Section BuildNetThrustSection(
+  const CGeometry* geometry,
+
+  const su2double* origin,
+
+  const su2double* normal,
+
+  const char* name
+
+  ) const;
+
+  /*--- Integrate the nozzle gross thrust ---*/
+  su2double IntegrateNetThrustSection(
+    const NetThrustSection::Section& section,
+
+    const CVariable* nodes,
+
+    const CConfig* config
+
+  ) const;
+
+  
+
+
+
+
 
   /*!
    * \brief Constructor of the class
