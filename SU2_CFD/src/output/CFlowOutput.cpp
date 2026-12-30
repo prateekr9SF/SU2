@@ -1696,6 +1696,19 @@ void CFlowOutput::AddAerodynamicCoefficients(const CConfig* config) {
   AddHistoryOutputPerSurface("EFFICIENCY_ON_SURFACE", "CEff", ScreenOutputFormat::FIXED, "AERO_COEFF_SURF", Marker_Monitoring, HistoryFieldType::COEFFICIENT);
   /// END_GROUP
 
+  /// BEGIN_GROUP: THRUST_SURF, DESCRIPTION: Dimensional negative-x force contributions per monitored surface (compressible finite-volume flow).
+  if (config->GetKind_Regime() == ENUM_REGIME::COMPRESSIBLE &&!config->GetFEMSolver() && !config->GetNEMOProblem()) {
+  
+    AddHistoryOutputPerSurface("THRUST_PRESSURE_ON_SURFACE", "T_Pressure", ScreenOutputFormat::SCIENTIFIC, "THRUST_SURF", Marker_Monitoring, HistoryFieldType::COEFFICIENT);
+
+    AddHistoryOutputPerSurface("THRUST_MOMENTUM_ON_SURFACE", "T_Momentum", ScreenOutputFormat::SCIENTIFIC, "THRUST_SURF", Marker_Monitoring, HistoryFieldType::COEFFICIENT);
+
+    AddHistoryOutputPerSurface("THRUST_FRICTION_ON_SURFACE", "T_Friction", ScreenOutputFormat::SCIENTIFIC, "THRUST_SURF", Marker_Monitoring, HistoryFieldType::COEFFICIENT);
+
+    AddHistoryOutputPerSurface("THRUST_TOTAL_ON_SURFACE", "T_Total", ScreenOutputFormat::SCIENTIFIC, "THRUST_SURF", Marker_Monitoring, HistoryFieldType::COEFFICIENT);
+  }
+/// END_GROUP
+
   /// DESCRIPTION: Angle of attack
   AddHistoryOutput("AOA", "AoA", ScreenOutputFormat::FIXED, "AOA", "Angle of attack");
 
@@ -1720,7 +1733,17 @@ void CFlowOutput::SetAerodynamicCoefficients(const CConfig* config, const CSolve
     SetHistoryOutputValue("FORCE_Z", flow_solver->GetTotal_CFz());
   SetHistoryOutputValue("EFFICIENCY", flow_solver->GetTotal_CEff());
 
-  for (unsigned short iMarker_Monitoring = 0; iMarker_Monitoring < config->GetnMarker_Monitoring(); iMarker_Monitoring++) {
+  // Engine thrust force
+  // Perform thurst-specific evaluations for 3D compressible flow only
+  const bool thrust_surfaces = config->GetKind_Regime() == ENUM_REGIME::COMPRESSIBLE &&!config->GetFEMSolver() &&!config->GetNEMOProblem();
+
+  su2double thrust_scale = 0.0;
+
+  if (thrust_surfaces)
+    thrust_scale =-flow_solver->GetAeroCoeffsReferenceForce() * config->GetDensity_Ref() *pow(config->GetVelocity_Ref(), 2);
+
+  for (unsigned short iMarker_Monitoring = 0; iMarker_Monitoring < config->GetnMarker_Monitoring(); iMarker_Monitoring++) 
+  {
     SetHistoryOutputPerSurfaceValue("DRAG_ON_SURFACE", flow_solver->GetSurface_CD(iMarker_Monitoring), iMarker_Monitoring);
     SetHistoryOutputPerSurfaceValue("LIFT_ON_SURFACE", flow_solver->GetSurface_CL(iMarker_Monitoring), iMarker_Monitoring);
     if (nDim == 3)
@@ -1739,6 +1762,29 @@ void CFlowOutput::SetAerodynamicCoefficients(const CConfig* config, const CSolve
     if (config->GetAeroelastic_Simulation()){
       SetHistoryOutputPerSurfaceValue("PITCH", config->GetAeroelastic_pitch(iMarker_Monitoring), iMarker_Monitoring);
       SetHistoryOutputPerSurfaceValue("PLUNGE", config->GetAeroelastic_plunge(iMarker_Monitoring), iMarker_Monitoring);
+    }
+
+    // Complete thrust evaluation done here. 
+    if (thrust_surfaces) 
+    {
+      const su2double T_pressure = thrust_scale * flow_solver->GetSurface_CFx_Inv(iMarker_Monitoring);
+
+      const su2double T_momentum = thrust_scale * flow_solver->GetSurface_CFx_Mnt(iMarker_Monitoring);
+
+      su2double T_friction = 0.0;
+
+      if (config->GetViscous())
+        T_friction = thrust_scale * flow_solver->GetSurface_CFx_Visc(iMarker_Monitoring);
+
+      const su2double T_total = thrust_scale * flow_solver->GetSurface_CFx(iMarker_Monitoring);
+
+      SetHistoryOutputPerSurfaceValue("THRUST_PRESSURE_ON_SURFACE",T_pressure, iMarker_Monitoring);
+
+      SetHistoryOutputPerSurfaceValue("THRUST_MOMENTUM_ON_SURFACE",T_momentum, iMarker_Monitoring);
+
+      SetHistoryOutputPerSurfaceValue("THRUST_FRICTION_ON_SURFACE",T_friction, iMarker_Monitoring);
+
+      SetHistoryOutputPerSurfaceValue("THRUST_TOTAL_ON_SURFACE",T_total, iMarker_Monitoring);
     }
   }
 
