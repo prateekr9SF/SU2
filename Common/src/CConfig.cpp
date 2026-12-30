@@ -1482,7 +1482,7 @@ void CConfig::SetConfig_Options() {
   addStringListOption("MARKER_ANALYZE", nMarker_Analyze, Marker_Analyze);
 
   /*--- Net thrust evaluation options ---*/
-  addBoolOption("NET_THRUST", NetThrust, false);
+  addBoolOption("NET_THRUST", NetThrust, false); // NetZthrust is disbaled by default -> allows conventional SU2 runs to proceed
 
   addStringOption("NET_THRUST_INTAKE",NetThrustIntake,"fan_inlet");
 
