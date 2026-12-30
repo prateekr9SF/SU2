@@ -29,6 +29,7 @@
 #include <string>
 #include <sstream>
 #include <iomanip>
+#include <limits>
 
 #include "../../include/output/CFlowOutput.hpp"
 
@@ -42,6 +43,55 @@
 CFlowOutput::CFlowOutput(const CConfig *config, unsigned short nDim, bool fem_output) :
   CFVMOutput(config, nDim, fem_output),
   lastInnerIter(curInnerIter) {
+}
+
+// Make THRUST_NET available as a history and screen output
+
+/*---Note: Initial implementation restricted to fixed-mesh primal simulations. Remove these
+restrictions only after implementing and validating the corresponding moving-mesh and adjoint functionality ---*/
+
+void CFlowOutput::AddNetThrustOutput(
+    const CConfig* config) {
+
+    if (!config->GetNetThrust())
+        return;
+
+
+    /*--- Restrict the initial implementation ---*/
+
+    if (nDim != 3 ||
+
+        config->GetKind_Regime() !=
+            ENUM_REGIME::COMPRESSIBLE ||
+
+        config->GetFEMSolver() ||
+
+        config->GetNEMOProblem() ||
+
+        config->GetAxisymmetric() ||
+
+        config->GetSystemMeasurements() != SI ||
+
+        config->GetTime_Domain() ||
+
+        config->GetGrid_Movement() ||
+
+        config->GetDeform_Mesh() ||
+
+        config->GetDiscrete_Adjoint() ||
+
+        config->GetContinuous_Adjoint()) {
+
+        SU2_MPI::Error(
+
+            "NET_THRUST currently supports steady, "
+            "fixed-mesh, 3D SI compressible FVM "
+            "primal flow only.",
+
+            CURRENT_FUNCTION
+        );
+    }
+    AddHistoryOutput("THRUST_NET", "T_Net", ScreenOutputFormat::SCIENTIFIC, "PROPULSION", "Dimensional net engine thrust (N)", HistoryFieldType::COEFFICIENT);
 }
 
 // The "AddHistoryOutput(" must not be split over multiple lines to ensure proper python parsing
@@ -4133,4 +4183,791 @@ void CFlowOutput::AddTurboOutput(unsigned short nZone){
   AddHistoryOutput("TotalTotalEfficiency", "TotTotEff", ScreenOutputFormat::SCIENTIFIC, "TURBO_PERF", "Machine entropy generation", HistoryFieldType::DEFAULT);
   AddHistoryOutput("PressureRatioTS", "PRTS", ScreenOutputFormat::SCIENTIFIC, "TURBO_PERF", "Machine entropy generation", HistoryFieldType::DEFAULT);
   AddHistoryOutput("PressureRatioTT", "PRTT", ScreenOutputFormat::SCIENTIFIC, "TURBO_PERF", "Machine entropy generation", HistoryFieldType::DEFAULT);
+}
+
+// Connect generic geometry algorithm to SU2 volume mesh
+NetThrustSection::Section
+CFlowOutput::BuildNetThrustSection(
+
+    const CGeometry* geometry,
+
+    const su2double* plane_origin,
+
+    const su2double* plane_normal,
+
+    const char* name
+
+) const {
+
+    using namespace NetThrustSection;
+
+    Section section;
+
+    Vec origin{}, normal{};
+
+
+    /*--- Retrieve plane coordinates ---*/
+
+    for (unsigned short i = 0; i < 3; ++i) {
+
+        origin[i] =
+            SU2_TYPE::GetValue(plane_origin[i]);
+
+        normal[i] =
+            SU2_TYPE::GetValue(plane_normal[i]);
+    }
+
+
+    if (!std::isfinite(Dot(origin, origin)) ||
+
+        !std::isfinite(Dot(normal, normal)) ||
+
+        !(normal[0] > 0.0)) {
+
+        SU2_MPI::Error(
+
+            "Invalid NET_THRUST plane coordinates "
+            "or downstream normal.",
+
+            CURRENT_FUNCTION
+        );
+    }
+
+
+    section.normal = Unit(normal);
+
+
+    /*--- Obtain volume mesh node information ---*/
+
+    const auto& gn = *geometry->nodes;
+
+    std::vector<double> distance(
+        geometry->GetnPoint()
+    );
+
+
+    /*--- Calculate signed distances for all mesh nodes ---*/
+
+    for (unsigned long i = 0;
+         i < geometry->GetnPoint();
+         ++i) {
+
+        Vec xyz{};
+
+        for (unsigned short j = 0; j < 3; ++j)
+
+            xyz[j] =
+                SU2_TYPE::GetValue(
+                    gn.GetCoord(i, j)
+                );
+
+        distance[i] = Dot(
+
+            Sub(xyz, origin),
+
+            section.normal
+        );
+    }
+
+
+    std::vector<Polygon> local_polygons;
+
+    std::vector<unsigned long> packed;
+
+
+    /*--- Loop over all local volume elements ---*/
+
+    for (unsigned long iElem = 0;
+
+         iElem < geometry->GetnElem();
+
+         ++iElem) {
+
+        const auto* element =
+            geometry->elem[iElem];
+
+        const unsigned short n =
+            element->GetnNodes();
+
+
+        double dmin = 1.e300;
+
+        double dmax = -1.e300;
+
+
+        /*--- Determine whether the plane intersects ---*/
+
+        for (unsigned short i = 0; i < n; ++i) {
+
+            const auto d =
+                distance[element->GetNode(i)];
+
+            dmin = std::min(dmin, d);
+
+            dmax = std::max(dmax, d);
+        }
+
+
+        if (dmin >= -1.e-12 ||
+            dmax < -1.e-12)
+            continue;
+
+
+        /*--- Check supported volume-element types ---*/
+
+        const auto type = element->GetVTK_Type();
+
+        if (type != TETRAHEDRON &&
+
+            type != HEXAHEDRON &&
+
+            type != PRISM &&
+
+            type != PYRAMID) {
+
+            SU2_MPI::Error(
+
+                "NET_THRUST encountered an "
+                "unsupported volume element.",
+
+                CURRENT_FUNCTION
+            );
+        }
+
+
+        std::vector<unsigned long> local(n);
+
+        std::vector<unsigned long> global(n);
+
+        std::vector<Vec> xyz(n);
+
+
+        /*--- Extract element connectivity and coordinates ---*/
+
+        for (unsigned short i = 0; i < n; ++i) {
+
+            local[i] = element->GetNode(i);
+
+            global[i] =
+                gn.GetGlobalIndex(local[i]);
+
+            for (unsigned short j = 0; j < 3; ++j)
+
+                xyz[i][j] =
+                    SU2_TYPE::GetValue(
+                        gn.GetCoord(local[i], j)
+                    );
+        }
+
+
+        /*--- Extract unique volume-element edges ---*/
+
+        std::set<std::array<unsigned short, 2>> edges;
+
+        for (unsigned short f = 0;
+
+             f < element->GetnFaces();
+
+             ++f) {
+
+            const auto m =
+                element->GetnNodesFace(f);
+
+            for (unsigned short j = 0;
+                 j < m;
+                 ++j) {
+
+                auto a = element->GetFaces(f, j);
+
+                auto b =
+                    element->GetFaces(f, (j+1)%m);
+
+                if (a > b)
+                    std::swap(a, b);
+
+                edges.insert({{a, b}});
+            }
+        }
+
+
+        /*--- Perform the intersection ---*/
+
+        auto cut = Intersect(
+
+            element->GetGlobalIndex(),
+
+            local,
+
+            global,
+
+            xyz,
+
+            std::vector<
+                std::array<unsigned short, 2>>(
+                    edges.begin(),
+                    edges.end()
+                ),
+
+            origin,
+
+            section.normal
+        );
+
+
+        if (cut.vertices.empty())
+            continue;
+
+
+        /*--- Store connectivity for MPI communication ---*/
+
+        packed.push_back(cut.id);
+
+        packed.push_back(cut.vertices.size());
+
+        for (const auto& v : cut.vertices) {
+
+            packed.push_back(v.key[0]);
+
+            packed.push_back(v.key[1]);
+        }
+
+        local_polygons.push_back(std::move(cut));
+    }
+
+
+    /*--- MPI connectivity communication ---*/
+
+    const int size = SU2_MPI::GetSize();
+
+    const int rank = SU2_MPI::GetRank();
+
+    auto comm = SU2_MPI::GetComm();
+
+
+    if (packed.size() >
+        static_cast<size_t>(
+            std::numeric_limits<int>::max()
+        )) {
+
+        SU2_MPI::Error(
+
+            "NET_THRUST section metadata exceeds "
+            "MPI integer counts.",
+
+            CURRENT_FUNCTION
+        );
+    }
+
+
+    const int count =
+        static_cast<int>(packed.size());
+
+    std::vector<int> counts(size);
+
+    std::vector<int> offsets(size);
+
+
+    SU2_MPI::Allgather(
+
+        &count, 1, MPI_INT,
+
+        counts.data(), 1, MPI_INT,
+
+        comm
+    );
+
+
+    size_t total = 0;
+
+    for (int i = 0; i < size; ++i) {
+
+        offsets[i] = static_cast<int>(total);
+
+        total += counts[i];
+
+        if (total >
+            static_cast<size_t>(
+                std::numeric_limits<int>::max()
+            )) {
+
+            SU2_MPI::Error(
+
+                "NET_THRUST global section metadata "
+                "exceeds MPI integer counts.",
+
+                CURRENT_FUNCTION
+            );
+        }
+    }
+
+
+    if (total == 0) {
+
+        SU2_MPI::Error(
+
+            std::string("NET_THRUST ") + name +
+            " plane does not intersect the volume mesh.",
+
+            CURRENT_FUNCTION
+        );
+    }
+
+
+    std::vector<unsigned long> all(total);
+
+
+    SU2_MPI::Allgatherv(
+
+        packed.data(),
+
+        count,
+
+        MPI_UNSIGNED_LONG,
+
+        all.data(),
+
+        counts.data(),
+
+        offsets.data(),
+
+        MPI_UNSIGNED_LONG,
+
+        comm
+    );
+
+
+    /*--- Identify global connected regions ---*/
+
+    const auto components = Connect(
+
+        all,
+
+        counts,
+
+        offsets
+    );
+
+
+    if (components.count != 2) {
+
+        SU2_MPI::Error(
+
+            std::string("NET_THRUST ") + name +
+
+            " plane must intersect exactly two "
+            "disconnected fluid regions. Found " +
+
+            std::to_string(components.count),
+
+            CURRENT_FUNCTION
+        );
+    }
+
+
+    /*--- Calculate the area of each connected region ---*/
+
+    std::array<su2double, 2>
+        local_area{{0.0, 0.0}};
+
+    std::array<su2double, 2>
+        global_area{{0.0, 0.0}};
+
+
+    for (const auto& cut : local_polygons) {
+
+        if (components.owner.at(cut.id) != rank)
+            continue;
+
+        local_area[
+            components.component.at(cut.id)
+        ] += cut.area;
+    }
+
+
+    SU2_MPI::Allreduce(
+
+        local_area.data(),
+
+        global_area.data(),
+
+        2,
+
+        MPI_DOUBLE,
+
+        MPI_SUM,
+
+        comm
+    );
+
+
+    /*--- Select the smaller region: the nozzle ---*/
+
+    const size_t nozzle =
+
+        global_area[0] < global_area[1] ? 0 : 1;
+
+
+    section.area =
+        SU2_TYPE::GetValue(global_area[nozzle]);
+
+
+    if (!(section.area > 0.0) ||
+
+        global_area[1-nozzle] <
+        2.0 * global_area[nozzle]) {
+
+        SU2_MPI::Error(
+
+            std::string("NET_THRUST ") + name +
+
+            " nozzle and exterior region "
+            "distinction is ambiguous.",
+
+            CURRENT_FUNCTION
+        );
+    }
+
+
+    /*--- Retain only the nozzle integration triangles ---*/
+
+    for (auto& cut : local_polygons) {
+
+        if (components.owner.at(cut.id) != rank ||
+
+            components.component.at(cut.id) != nozzle)
+
+            continue;
+
+
+        section.triangles.insert(
+
+            section.triangles.end(),
+
+            cut.triangles.begin(),
+
+            cut.triangles.end()
+        );
+    }
+
+
+    if (rank == MASTER_NODE)
+
+        std::cout
+
+            << "NET_THRUST " << name
+
+            << " section area: "
+
+            << section.area
+
+            << " m^2 (external region excluded)."
+
+            << std::endl;
+
+
+    return section;
+}
+
+// Integrate thrust across three quadrature points  and solve generic thrust equation
+su2double CFlowOutput::IntegrateNetThrustSection(
+
+    const NetThrustSection::Section& section,
+
+    const CVariable* nodes,
+
+    const CConfig* config
+
+) const {
+
+
+    /*--- Reference flow properties ---*/
+
+    const auto rho_ref = config->GetDensity_Ref();
+
+    const auto vel_ref = config->GetVelocity_Ref();
+
+    const auto p_ref = config->GetPressure_Ref();
+
+    const auto p_inf =
+        config->GetPressure_FreeStreamND();
+
+
+    su2double local = 0.0;
+
+    su2double global = 0.0;
+
+
+    /*--- Three-point triangle quadrature rule ---*/
+
+    const double weights[3][3] = {
+
+        {2.0/3, 1.0/6, 1.0/6},
+
+        {1.0/6, 2.0/3, 1.0/6},
+
+        {1.0/6, 1.0/6, 2.0/3}
+    };
+
+
+    /*--- Loop over the integration triangles ---*/
+
+    for (const auto& tri : section.triangles) {
+
+        su2double r[3];
+
+        su2double p[3];
+
+        su2double u[3][3];
+
+
+        /*--- Interpolate the flow solution to triangle vertices ---*/
+
+        for (unsigned short k = 0; k < 3; ++k) {
+
+            const auto& v = tri.vertices[k];
+
+            const auto a = v.local0;
+
+            const auto b = v.local1;
+
+            const double t = v.t;
+
+
+            /*--- Density interpolation ---*/
+
+            r[k] =
+
+                (1.0-t) * nodes->GetDensity(a)
+
+                + t * nodes->GetDensity(b);
+
+
+            /*--- Pressure interpolation ---*/
+
+            p[k] =
+
+                (1.0-t) * nodes->GetPressure(a)
+
+                + t * nodes->GetPressure(b);
+
+
+            /*--- Velocity interpolation ---*/
+
+            for (unsigned short j = 0; j < 3; ++j)
+
+                u[k][j] =
+
+                    (1.0-t) * nodes->GetVelocity(a, j)
+
+                    + t * nodes->GetVelocity(b, j);
+        }
+
+
+        /*--- Integrate at the three quadrature points ---*/
+
+        for (const auto& w : weights) {
+
+            su2double rq = 0.0;
+
+            su2double pq = 0.0;
+
+            su2double ux = 0.0;
+
+            su2double un = 0.0;
+
+
+            for (unsigned short k = 0;
+                 k < 3;
+                 ++k) {
+
+                rq += w[k] * r[k];
+
+                pq += w[k] * p[k];
+
+                ux += w[k] * u[k][0];
+
+
+                for (unsigned short j = 0;
+                     j < 3;
+                     ++j)
+
+                    un +=
+
+                        w[k] * u[k][j] *
+
+                        section.normal[j];
+            }
+
+
+            /*--- Momentum and pressure thrust ---*/
+
+            local += tri.area / 3.0 * (
+
+                rho_ref * vel_ref * vel_ref *
+                rq * ux * un
+
+                +
+
+                p_ref * (pq - p_inf) *
+                section.normal[0]
+            );
+        }
+    }
+
+
+    /*--- Sum thrust across all MPI partitions ---*/
+
+    SU2_MPI::Allreduce(
+
+        &local,
+
+        &global,
+
+        1,
+
+        MPI_DOUBLE,
+
+        MPI_SUM,
+
+        SU2_MPI::GetComm()
+    );
+
+
+    return global;
+}
+
+
+void CFlowOutput::SetNetThrust(
+
+    const CSolver* const* solver,
+
+    const CGeometry* geometry,
+
+    CConfig* config) {
+
+
+    if (!config->GetNetThrust())
+        return;
+
+
+    /*--- Identify the intake analysis marker ---*/
+
+    int intake = -1;
+
+    for (unsigned short i = 0;
+
+         i < config->GetnMarker_Analyze();
+
+         ++i) {
+
+        if (config->GetMarker_Analyze_TagBound(i) ==
+
+            config->GetNetThrustIntake()) {
+
+            intake = i;
+
+            break;
+        }
+    }
+
+
+    if (intake < 0) {
+
+        SU2_MPI::Error(
+
+            "NET_THRUST_INTAKE must also be "
+            "included in MARKER_ANALYZE.",
+
+            CURRENT_FUNCTION
+        );
+    }
+
+
+    /*--- Construct integration surfaces only once ---*/
+
+    if (!netThrustSectionsReady) {
+
+        netThrustBypass = BuildNetThrustSection(
+
+            geometry,
+
+            config->GetNetThrustBypassOrigin(),
+
+            config->GetNetThrustBypassNormal(),
+
+            "bypass"
+        );
+
+
+        netThrustCore = BuildNetThrustSection(
+
+            geometry,
+
+            config->GetNetThrustCoreOrigin(),
+
+            config->GetNetThrustCoreNormal(),
+
+            "core"
+        );
+
+
+        netThrustSectionsReady = true;
+    }
+
+
+    const auto* nodes =
+        solver[FLOW_SOL]->GetNodes();
+
+
+    /*--- Obtain intake mass flow ---*/
+
+    const su2double m_in =
+
+        fabs(config->GetSurface_MassFlow(intake));
+
+
+    /*--- Ram drag ---*/
+
+    const su2double ram =
+
+        m_in *
+        config->GetVelocity_FreeStream()[0];
+
+
+    /*--- Bypass nozzle gross thrust ---*/
+
+    const su2double bypass =
+
+        IntegrateNetThrustSection(
+
+            netThrustBypass,
+
+            nodes,
+
+            config
+        );
+
+
+    /*--- Core nozzle gross thrust ---*/
+
+    const su2double core =
+
+        IntegrateNetThrustSection(
+
+            netThrustCore,
+
+            nodes,
+
+            config
+        );
+
+
+    /*--- Net thrust ---*/
+
+    const su2double T_net = bypass + core - ram;
+
+
+    /*--- Store the total net thrust ---*/
+
+    SetHistoryOutputValue("THRUST_NET", T_net);
 }
