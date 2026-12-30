@@ -1480,6 +1480,20 @@ void CConfig::SetConfig_Options() {
 
   /*!\brief MARKER_CONTROL_VOLUME\n DESCRIPTION: Marker(s) of the surface in the surface flow solution file  \ingroup Config*/
   addStringListOption("MARKER_ANALYZE", nMarker_Analyze, Marker_Analyze);
+
+  /*--- Net thrust evaluation options ---*/
+  addBoolOption("NET_THRUST", NetThrust, false);
+
+  addStringOption("NET_THRUST_INTAKE",NetThrustIntake,"fan_inlet");
+
+  addDoubleArrayOption("NET_THRUST_BYPASS_ORIGIN",3,NetThrustBypassOrigin);
+
+  addDoubleArrayOption("NET_THRUST_BYPASS_NORMAL",3,NetThrustBypassNormal);
+
+  addDoubleArrayOption("NET_THRUST_CORE_ORIGIN",3,NetThrustCoreOrigin);
+
+  addDoubleArrayOption("NET_THRUST_CORE_NORMAL",3,NetThrustCoreNormal);
+
   /*!\brief MARKER_DESIGNING\n DESCRIPTION: Marker(s) of the surface where objective function (design problem) will be evaluated \ingroup Config*/
   addStringListOption("MARKER_DESIGNING", nMarker_Designing, Marker_Designing);
   /*!\brief GEO_MARKER\n DESCRIPTION: Marker(s) of the surface where evaluate the geometrical functions \ingroup Config*/

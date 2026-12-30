@@ -1737,6 +1737,7 @@ void CFlowOutput::SetAerodynamicCoefficients(const CConfig* config, const CSolve
   // Perform thurst-specific evaluations for 3D compressible flow only
   const bool thrust_surfaces = config->GetKind_Regime() == ENUM_REGIME::COMPRESSIBLE &&!config->GetFEMSolver() &&!config->GetNEMOProblem();
 
+  /* Convert SU2's non-dimensional force coefficients into dimensional thrust forces */
   su2double thrust_scale = 0.0;
 
   if (thrust_surfaces)
@@ -1767,10 +1768,13 @@ void CFlowOutput::SetAerodynamicCoefficients(const CConfig* config, const CSolve
     // Complete thrust evaluation done here. 
     if (thrust_surfaces) 
     {
+      /* Compute pressure thrust component on current marker */
       const su2double T_pressure = thrust_scale * flow_solver->GetSurface_CFx_Inv(iMarker_Monitoring);
 
+      /* Compute momentum thrust component on current marker */
       const su2double T_momentum = thrust_scale * flow_solver->GetSurface_CFx_Mnt(iMarker_Monitoring);
 
+      /* Compute drag component on current marker incase of viscous flow */
       su2double T_friction = 0.0;
 
       if (config->GetViscous())

@@ -770,6 +770,19 @@ private:
   *Marker_CfgFile_DV,                 /*!< \brief Global index for design variable markers using the config information. */
   *Marker_CfgFile_PerBound,           /*!< \brief Global index for periodic boundaries using the config information. */
   *Marker_CfgFile_SobolevBC;          /*!< \brief Global index for boundary condition applied to gradient smoothing using the config information. */
+
+  /*--- Net thrust evaluation variables ---*/
+
+  bool NetThrust = false;
+
+  string NetThrustIntake;
+  /*--- These variables store the information that defines the two physical nozzle exit planes ---*/
+  su2double NetThrustBypassOrigin[3] = {0.0};
+  su2double NetThrustBypassNormal[3] = {0.0};
+
+  su2double NetThrustCoreOrigin[3] = {0.0};
+  su2double NetThrustCoreNormal[3] = {0.0};
+
   string *PlaneTag;                   /*!< \brief Global index for the plane adaptation (upper, lower). */
   su2double *nBlades;                 /*!< \brief number of blades for turbomachinery computation. */
   unsigned short Geo_Description;     /*!< \brief Description of the geometry. */
@@ -3118,6 +3131,43 @@ public:
    * \return Total number of moving markers.
    */
   unsigned short GetnMarker_Analyze(void) const { return nMarker_Analyze; }
+
+  /*--- Net thrust getters ---*/
+  /*!
+   * \brief Get the net thrust from the propulsive unit
+   * \return Total net thrust
+   */
+  bool GetNetThrust() const {return NetThrust;}
+
+  /*!
+   * \brief Get the net thrust intake
+   * \return Intake net thrust
+   */
+  const string& GetNetThrustIntake() const {return NetThrustIntake;}
+
+  /*!
+   * \brief Get the bypass origin
+   * \return Bypass origin
+  */
+  const su2double* GetNetThrustBypassOrigin() const {return NetThrustBypassOrigin;}
+
+  /*!
+   * \brief Get the bypass normal
+   * \return Bypass normal vector
+  */
+  const su2double* GetNetThrustBypassNormal() const {return NetThrustBypassNormal;}
+
+  /*!
+   * \brief Get the core origin
+   * \return Core origin
+  */
+  const su2double* GetNetThrustCoreOrigin() const {return NetThrustCoreOrigin;}
+
+  /*!
+   * \brief Get the core normal
+   * \return Core normal
+  */
+  const su2double* GetNetThrustCoreNormal() const {return NetThrustCoreNormal;}
 
   /*!
    * \brief Get the total number of periodic markers.
