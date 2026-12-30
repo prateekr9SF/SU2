@@ -194,6 +194,8 @@ void CFlowCompOutput::SetHistoryOutputFields(CConfig *config){
 
   AddAerodynamicCoefficients(config);
 
+  AddNetThrustOutput(config);
+
   if (config->GetViscous()) {
     AddHistoryOutput("BUFFET", "Buffet", ScreenOutputFormat::SCIENTIFIC, "AERO_COEFF", "Buffet sensor", HistoryFieldType::COEFFICIENT);
   }
@@ -455,6 +457,12 @@ void CFlowCompOutput::LoadHistoryData(CConfig *config, CGeometry *geometry, CSol
   /*--- Set aerodynamic coefficients --- */
 
   SetAerodynamicCoefficients(config, flow_solver);
+
+  /*--- Compute conventional net thrust ---*/
+
+  if (config->GetNetThrust())
+
+    SetNetThrust(solver, geometry, config);
 
   if (config->GetViscous()) {
     SetHistoryOutputValue("BUFFET", flow_solver->GetTotal_Buffet_Metric());
