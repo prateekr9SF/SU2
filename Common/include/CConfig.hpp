@@ -7196,6 +7196,56 @@ public:
   su2double GetEngineInflow_Target(const string& val_marker) const;
 
   /*!
+  * \brief Check whether engine mass-flow matching is enabled.
+  */
+  bool GetEngine_MassMatching() const {
+  return Engine_MassMatching;
+  }
+
+  /*!
+  * \brief Get the starting iteration for mass-flow matching.
+  */
+  unsigned long GetEngine_Matching_StartIter() const {
+  return Engine_Matching_StartIter;
+  }
+
+  /*!
+  * \brief Get the frequency of pressure updates.
+  */
+  unsigned long GetEngine_Matching_UpdateFreq() const {
+  return Engine_Matching_UpdateFreq;
+  }
+
+  /*!
+  * \brief Get the relative mass-flow matching tolerance.
+  */
+  su2double GetEngine_Matching_Tol() const {
+  return Engine_Matching_Tol;
+  }
+
+  /*!
+  * \brief Get the relaxation factor for pressure correction.
+  */
+  su2double GetEngine_Matching_Relaxation() const {
+  return Engine_Matching_Relaxation;
+  }
+
+  /*!
+  * \brief Get the pressure perturbation used to estimate
+  *        mass-flow sensitivity with respect to pressure.
+  */
+  su2double GetEngine_Matching_PressurePerturbation() const {
+  return Engine_Matching_PressurePerturbation;
+  }
+
+  /*!
+  * \brief Get the maximum allowable pressure correction.
+  */
+  su2double GetEngine_Matching_MaxPressureStep() const {
+  return Engine_Matching_MaxPressureStep;
+  }
+
+  /*!
    * \brief Get the fan face Mach number at an engine inflow boundary.
    * \param[in] val_marker - Name of the boundary.
    * \return The fan face Mach number.

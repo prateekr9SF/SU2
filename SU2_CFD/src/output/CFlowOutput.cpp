@@ -36,6 +36,7 @@
 #include "../../../Common/include/geometry/CGeometry.hpp"
 #include "../../../Common/include/toolboxes/geometry_toolbox.hpp"
 #include "../../include/solvers/CSolver.hpp"
+#include "../../include/solvers/CEulerSolver.hpp"
 #include "../../include/variables/CPrimitiveIndices.hpp"
 #include "../../include/fluid/CCoolProp.hpp"
 
@@ -198,6 +199,34 @@ void CFlowOutput::AddNetThrustOutput(
     AddHistoryOutput("PROPULSIVE_EFFICIENCY_KE", "Eta_PropKE", ScreenOutputFormat::FIXED, "PROPULSION", "Kinetic-energy-based propulsive efficiency diagnostic", HistoryFieldType::COEFFICIENT);
 
     AddHistoryOutput("PROPULSIVE_EFFICIENCY_EXP", "Eta_PropExp", ScreenOutputFormat::FIXED, "PROPULSION", "Ideal pressure-adjusted propulsive efficiency diagnostic", HistoryFieldType::COEFFICIENT);
+
+    /*--------------------------------------------------*/
+    /*             ENGINE MASS-FLOW MATCHING            */
+    /*--------------------------------------------------*/
+
+    if (config->GetEngine_MassMatching()) {
+
+    AddHistoryOutput("ENGINE_MASS_RESIDUAL", "R_Engine", ScreenOutputFormat::SCIENTIFIC, "ENGINE_MATCHING", "Signed engine boundary mass-flow residual (kg/s)", HistoryFieldType::COEFFICIENT);
+
+    AddHistoryOutput("ENGINE_MATCH_RESIDUAL", "r_Engine", ScreenOutputFormat::SCIENTIFIC, "ENGINE_MATCHING", "Normalized engine mass-flow residual", HistoryFieldType::COEFFICIENT);
+
+    AddHistoryOutput("ENGINE_MATCH_PRESSURE", "P_Match", ScreenOutputFormat::SCIENTIFIC, "ENGINE_MATCHING", "Currently prescribed fan-face static pressure (Pa)", HistoryFieldType::COEFFICIENT);
+
+    AddHistoryOutput("ENGINE_MATCH_SAMPLE_PRESSURE", "P_Sample", ScreenOutputFormat::SCIENTIFIC, "ENGINE_MATCHING", "Fan-face pressure at the last matching evaluation (Pa)", HistoryFieldType::COEFFICIENT);
+
+    AddHistoryOutput("ENGINE_MATCH_DP", "dP_Match", ScreenOutputFormat::SCIENTIFIC, "ENGINE_MATCHING", "Last fan-face pressure correction (Pa)", HistoryFieldType::COEFFICIENT);
+
+    AddHistoryOutput("ENGINE_MATCH_SENSITIVITY", "J_Match", ScreenOutputFormat::SCIENTIFIC, "ENGINE_MATCHING", "Accepted secant sensitivity of normalized mass residual (1/Pa)", HistoryFieldType::COEFFICIENT);
+
+    AddHistoryOutput("ENGINE_MATCH_ITER", "Iter_Match", ScreenOutputFormat::FIXED, "ENGINE_MATCHING", "Number of nonzero engine pressure updates", HistoryFieldType::COEFFICIENT);
+
+    AddHistoryOutput("ENGINE_MATCH_CONVERGED", "Conv_Match", ScreenOutputFormat::FIXED, "ENGINE_MATCHING", "Engine mass-matching convergence flag", HistoryFieldType::COEFFICIENT);
+
+    AddHistoryOutput("ENGINE_MATCH_VALID", "Valid_Match", ScreenOutputFormat::FIXED, "ENGINE_MATCHING", "Engine mass-matching evaluation validity flag", HistoryFieldType::COEFFICIENT);
+
+    AddHistoryOutput("ENGINE_MATCH_SECANT", "Secant_Match", ScreenOutputFormat::FIXED, "ENGINE_MATCHING", "Accepted secant pressure correction flag", HistoryFieldType::COEFFICIENT);
+
+  }
 }
 
 // The "AddHistoryOutput(" must not be split over multiple lines to ensure proper python parsing
@@ -5682,4 +5711,168 @@ void CFlowOutput::SetNetThrust(
     SetHistoryOutputValue("PROPULSIVE_EFFICIENCY_KE", eta_p_KE);
 
     SetHistoryOutputValue("PROPULSIVE_EFFICIENCY_EXP", eta_p_exp);
+
+    /*--------------------------------------------------*/
+/*             ENGINE MASS-FLOW MATCHING            */
+/*--------------------------------------------------*/
+
+if (config->GetEngine_MassMatching()) {
+
+    /*--- Access the compressible finite-volume solver. ---*/
+
+    const auto* flow_solver =
+
+        static_cast<const CEulerSolver*>(
+            solver[FLOW_SOL]
+        );
+
+
+    /*--- Retrieve the persistent engine matching state. ---*/
+
+    const auto& MatchingState =
+
+        flow_solver->GetEngineMatchingState();
+
+
+    /*--- Undefined quantities before a valid evaluation. ---*/
+
+    const double UndefinedMatching =
+
+        std::numeric_limits<double>::quiet_NaN();
+
+
+    /*--------------------------------------------------*/
+    /*               MASS-FLOW RESIDUALS                */
+    /*--------------------------------------------------*/
+
+    SetHistoryOutputValue(
+
+        "ENGINE_MASS_RESIDUAL",
+
+        MatchingState.valid
+            ? MatchingState.massResidual
+            : UndefinedMatching
+
+    );
+
+
+    SetHistoryOutputValue(
+
+        "ENGINE_MATCH_RESIDUAL",
+
+        MatchingState.valid
+            ? MatchingState.relativeResidual
+            : UndefinedMatching
+
+    );
+
+
+    /*--------------------------------------------------*/
+    /*                PRESSURE QUANTITIES               */
+    /*--------------------------------------------------*/
+
+    /*--- Currently prescribed boundary pressure [Pa]. ---*/
+
+    SetHistoryOutputValue(
+
+        "ENGINE_MATCH_PRESSURE",
+
+        config->GetOutlet_Pressure(
+            config->GetNetThrustIntake()
+        )
+
+    );
+
+
+    /*--- Pressure at the last residual evaluation [Pa]. ---*/
+
+    SetHistoryOutputValue(
+
+        "ENGINE_MATCH_SAMPLE_PRESSURE",
+
+        MatchingState.valid
+            ? MatchingState.currentPressure
+            : UndefinedMatching
+
+    );
+
+
+    /*--- Most recent pressure correction [Pa]. ---*/
+
+    SetHistoryOutputValue(
+
+        "ENGINE_MATCH_DP",
+
+        MatchingState.valid
+            ? MatchingState.pressureCorrection
+            : UndefinedMatching
+
+    );
+
+
+    /*--------------------------------------------------*/
+    /*              SECANT SENSITIVITY                  */
+    /*--------------------------------------------------*/
+
+    SetHistoryOutputValue(
+
+        "ENGINE_MATCH_SENSITIVITY",
+
+        MatchingState.usedSecant
+            ? MatchingState.pressureSensitivity
+            : UndefinedMatching
+
+    );
+
+
+    /*--------------------------------------------------*/
+    /*              ITERATION INFORMATION               */
+    /*--------------------------------------------------*/
+
+    SetHistoryOutputValue(
+
+        "ENGINE_MATCH_ITER",
+
+        static_cast<double>(
+            MatchingState.updateCount
+        )
+
+    );
+
+
+    /*--------------------------------------------------*/
+    /*                CONVERGENCE FLAGS                 */
+    /*--------------------------------------------------*/
+
+    SetHistoryOutputValue(
+
+        "ENGINE_MATCH_CONVERGED",
+
+        MatchingState.valid &&
+        MatchingState.converged
+            ? 1.0 : 0.0
+
+    );
+
+
+    SetHistoryOutputValue(
+
+        "ENGINE_MATCH_VALID",
+
+        MatchingState.valid
+            ? 1.0 : 0.0
+
+    );
+
+
+    SetHistoryOutputValue(
+
+        "ENGINE_MATCH_SECANT",
+
+        MatchingState.usedSecant
+            ? 1.0 : 0.0
+
+    );
+
+}
 }

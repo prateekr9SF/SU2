@@ -47,6 +47,8 @@
 #include "../../include/output/filewriter/CSU2BinaryFileWriter.hpp"
 #include "../../include/output/filewriter/CSU2MeshFileWriter.hpp"
 
+#include <cmath>
+
 COutput::COutput(const CConfig *config, unsigned short ndim, bool fem_output):
   rank(SU2_MPI::GetRank()),
   size(SU2_MPI::GetSize()),
@@ -202,6 +204,44 @@ void COutput::SetHistoryOutput(CGeometry *geometry,
   LoadHistoryData(config, geometry, solver_container);
 
   ConvergenceMonitoring(config, curInnerIter);
+
+  /*--- Additional convergence criterion for the coupled
+      CFD-propulsion system. ---*/
+
+  if (config->GetEngine_MassMatching() && !config->GetDiscrete_Adjoint() && !config->GetContinuous_Adjoint()) 
+  {
+
+    const auto* residual = GetPtrToHistoryOutput("ENGINE_MATCH_RESIDUAL");
+
+    if (residual == nullptr) 
+    {
+      SU2_MPI::Error("Engine mass matching residual is unavailable.",CURRENT_FUNCTION);
+    }
+
+    const double relativeResidual = SU2_TYPE::GetValue(*residual);
+
+    /*--- Check the magnitude of the propulsion residual. ---*/
+
+    const bool engineConverged =
+      curInnerIter >= config->GetEngine_Matching_StartIter() &&
+      std::isfinite(relativeResidual) &&
+      std::abs(relativeResidual) <=
+          config->GetEngine_Matching_Tol();
+
+    /*--- Require both CFD and propulsion convergence
+        on all MPI ranks. ---*/
+
+    unsigned short local = (convergence && engineConverged) ? 1 : 0;
+
+    unsigned short global = 0;
+
+    SU2_MPI::Allreduce(
+      &local, &global, 1,
+      MPI_UNSIGNED_SHORT, MPI_MIN,
+      SU2_MPI::GetComm());
+
+    convergence = (global == 1);
+  }
 
   PostprocessHistoryData(config);
 
