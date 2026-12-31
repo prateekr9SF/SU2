@@ -11,10 +11,17 @@
 
 namespace NetThrustSection {
 
+/*--- Basic Cartesian geometric types ---*/
+
+// A Cartesian point or vector: {x, y, z}, in mesh coordinates.
 using Vec = std::array<double, 3>;
 
+// Unique intersection-vertex identity, independent of the MPI partition:
+// {min(global node ID), max(global node ID)} identifies a cut mesh edge.
+// A mesh node lying exactly on the plane is identified by {ID, ID}.
 using Key = std::array<unsigned long, 2>;
 
+// Vector joining b to a; used to form displacements and plane distances.
 inline Vec Sub(const Vec& a, const Vec& b) {
 
     return {{
@@ -24,6 +31,7 @@ inline Vec Sub(const Vec& a, const Vec& b) {
     }};
 }
 
+// Scalar product, used for signed distances and in-plane projections.
 inline double Dot(const Vec& a, const Vec& b) {
 
     return a[0] * b[0]
@@ -31,6 +39,7 @@ inline double Dot(const Vec& a, const Vec& b) {
          + a[2] * b[2];
 }
 
+// Vector product, used for plane bases and triangle area calculations.
 inline Vec Cross(const Vec& a, const Vec& b) {
 
     return {{
@@ -40,6 +49,7 @@ inline Vec Cross(const Vec& a, const Vec& b) {
     }};
 }
 
+// Normalize a nonzero, finite vector to unit length.
 inline Vec Unit(const Vec& a) {
 
     const auto l = std::sqrt(Dot(a, a));
@@ -54,29 +64,42 @@ inline Vec Unit(const Vec& a) {
     }};
 }
 
+/*--- Cached geometric data used during the thrust integration ---*/
+
+/*!
+ * \brief An intersection vertex and its interpolation stencil.
+ *
+ * No new CFD nodes are created. The point lies on an existing mesh edge,
+ * and any primitive variable q can be interpolated from its two endpoints:
+ *
+ *     q_cut = (1 - t) * q(local0) + t * q(local1).
+ *
+ * The same stencil is used at every flow iteration for a stationary mesh.
+ */
 struct Vertex {
 
-    unsigned long local0, local1;
+    unsigned long local0, local1;  // Endpoint indices in this rank's mesh.
 
-    Key key;
+    Key key;                       // Global identity of the cut edge or node.
 
-    double t;
+    double t;                      // Edge interpolation fraction, in [0, 1].
 
-    Vec pos;
+    Vec pos;                       // Cartesian coordinates of the intersection.
 };
 
-
+// One integration triangle inside the plane; its area is used in quadrature.
 struct Triangle {
 
-    std::array<Vertex, 3> vertices;
+    std::array<Vertex, 3> vertices;  // Three cached edge interpolation stencils.
 
-    double area;
+    double area;                     // Physical area in square mesh-length units.
 };
 
-
+// Cross-section of one volume element. Its vertices are ordered
+// circumferentially before the polygon is subdivided into triangles.
 struct Polygon {
 
-    unsigned long id;
+    unsigned long id;               // Global ID of the intersected volume element.
 
     std::vector<Vertex> vertices;
 
@@ -85,10 +108,12 @@ struct Polygon {
     double area = 0.0;
 };
 
-
+// A complete nozzle integration section assembled by CFlowOutput.
+// Each MPI rank retains only its owned integration triangles; area stores
+// the globally reduced area of the selected nozzle section.
 struct Section {
 
-    Vec normal = {{1.0, 0.0, 0.0}};
+    Vec normal = {{1.0, 0.0, 0.0}};     // Downstream-oriented unit plane normal.
 
     std::vector<Triangle> triangles;
 
