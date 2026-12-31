@@ -1494,6 +1494,22 @@ void CConfig::SetConfig_Options() {
 
   addDoubleArrayOption("NET_THRUST_CORE_NORMAL",3,NetThrustCoreNormal);
 
+  /*--- Engine mass flow matching options ---*/
+
+  addBoolOption("ENGINE_MASS_MATCHING",Engine_MassMatching, false);
+
+  addUnsignedLongOption("ENGINE_MATCHING_START_ITER",Engine_Matching_StartIter, 500);
+
+  addUnsignedLongOption("ENGINE_MATCHING_UPDATE_FREQ",Engine_Matching_UpdateFreq, 100);
+
+  addDoubleOption("ENGINE_MATCHING_TOL",Engine_Matching_Tol, 1.0E-5);
+
+  addDoubleOption("ENGINE_MATCHING_RELAXATION",Engine_Matching_Relaxation, 0.5);
+
+  addDoubleOption("ENGINE_MATCHING_PRESSURE_PERTURBATION",Engine_Matching_PressurePerturbation, 100.0);
+
+  addDoubleOption("ENGINE_MATCHING_MAX_PRESSURE_STEP",Engine_Matching_MaxPressureStep, 200.0);
+
   /*!\brief MARKER_DESIGNING\n DESCRIPTION: Marker(s) of the surface where objective function (design problem) will be evaluated \ingroup Config*/
   addStringListOption("MARKER_DESIGNING", nMarker_Designing, Marker_Designing);
   /*!\brief GEO_MARKER\n DESCRIPTION: Marker(s) of the surface where evaluate the geometrical functions \ingroup Config*/
