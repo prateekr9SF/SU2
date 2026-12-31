@@ -1590,6 +1590,19 @@ void CEulerSolver::CommonPreprocessing(CGeometry *geometry, CSolver **solver_con
       SetFarfield_AoA(geometry, solver_container, config, iMesh, Output);
     }
 
+    /*--- Match engine intake and discharge mass flow
+      on the finest multigrid level. ---*/
+
+    if (config->GetEngine_MassMatching() &&
+    iMesh == MESH_0 &&
+    !Output &&
+    !disc_adjoint &&
+    !cont_adjoint) {
+
+    UpdateEngineMassMatching(geometry, config);
+
+    }
+
     /*--- Compute the engine properties ---*/
 
     if (engine) GetPower_Properties(geometry, config, iMesh, Output);
