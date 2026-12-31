@@ -63,14 +63,28 @@ protected:
 
   ) const;
 
-  /*--- Integrate the nozzle gross thrust ---*/
-  su2double IntegrateNetThrustSection(
+  /*!
+  * \brief Integrate flow quantities across an engine section.
+  *
+  * Evaluates mass flow, momentum flux, pressure force,
+  * thermodynamic fluxes and kinetic energy flux using
+  * the cached sectional integration triangles.
+  *
+  * The returned quantities are dimensional and globally
+  * reduced across all MPI partitions.
+  *
+  * \param[in] section - Geometric integration section.
+  * \param[in] nodes   - Flow solution variables.
+  * \param[in] config  - Configuration and reference quantities.
+  *
+  * \return Integrated sectional flow quantities.
+  */
+
+  NetThrustSection::SectionFlow<su2double>
+  IntegrateNetThrustSection(
     const NetThrustSection::Section& section,
-
     const CVariable* nodes,
-
     const CConfig* config
-
   ) const;
 
   

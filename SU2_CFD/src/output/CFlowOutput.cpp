@@ -50,6 +50,19 @@ CFlowOutput::CFlowOutput(const CConfig *config, unsigned short nDim, bool fem_ou
 /*---Note: Initial implementation restricted to fixed-mesh primal simulations. Remove these
 restrictions only after implementing and validating the corresponding moving-mesh and adjoint functionality ---*/
 
+/*!
+ * \brief Register engine performance history outputs.
+ *
+ * Engine performance quantities are evaluated using
+ * boundary surface analysis and internal nozzle
+ * plane-intersection integration.
+ *
+ * All dimensional quantities are reported in SI units.
+ *
+ * The current implementation is restricted to steady,
+ * fixed-mesh, three-dimensional primal simulations.
+ */
+
 void CFlowOutput::AddNetThrustOutput(
     const CConfig* config) {
 
@@ -91,7 +104,100 @@ void CFlowOutput::AddNetThrustOutput(
             CURRENT_FUNCTION
         );
     }
+
+
+    /*--------------------------------------------------*/
+    /*                  MASS FLOW RATES                 */
+    /*--------------------------------------------------*/
+
+    AddHistoryOutput("MASS_FLOW_INLET", "M_Inlet", ScreenOutputFormat::SCIENTIFIC, "PROPULSION", "Engine intake mass flow rate (kg/s)", HistoryFieldType::COEFFICIENT);
+
+    AddHistoryOutput("MASS_FLOW_BYPASS", "M_Bypass", ScreenOutputFormat::SCIENTIFIC, "PROPULSION", "Bypass nozzle mass flow rate (kg/s)", HistoryFieldType::COEFFICIENT);
+
+    AddHistoryOutput("MASS_FLOW_CORE", "M_Core", ScreenOutputFormat::SCIENTIFIC, "PROPULSION", "Core nozzle mass flow rate (kg/s)", HistoryFieldType::COEFFICIENT);
+
+    AddHistoryOutput("MASS_FLOW_EXHAUST", "M_Exhaust", ScreenOutputFormat::SCIENTIFIC, "PROPULSION", "Total exhaust mass flow rate (kg/s)", HistoryFieldType::COEFFICIENT);
+
+    AddHistoryOutput("MASS_BALANCE_ERROR", "M_Error", ScreenOutputFormat::SCIENTIFIC, "PROPULSION", "Engine mass conservation error (%)", HistoryFieldType::COEFFICIENT);
+
+    AddHistoryOutput("BYPASS_RATIO", "BPR", ScreenOutputFormat::FIXED, "PROPULSION", "Engine bypass ratio", HistoryFieldType::COEFFICIENT);
+
+
+    /*--------------------------------------------------*/
+    /*                 THRUST DECOMPOSITION             */
+    /*--------------------------------------------------*/
+
+    AddHistoryOutput("THRUST_BYPASS", "T_Bypass", ScreenOutputFormat::SCIENTIFIC, "PROPULSION", "Bypass nozzle axial gross thrust (N)", HistoryFieldType::COEFFICIENT);
+
+    AddHistoryOutput("THRUST_CORE", "T_Core", ScreenOutputFormat::SCIENTIFIC, "PROPULSION", "Core nozzle axial gross thrust (N)", HistoryFieldType::COEFFICIENT);
+
+    AddHistoryOutput("RAM_DRAG", "D_Ram", ScreenOutputFormat::SCIENTIFIC, "PROPULSION", "Engine axial ram drag (N)", HistoryFieldType::COEFFICIENT);
+
     AddHistoryOutput("THRUST_NET", "T_Net", ScreenOutputFormat::SCIENTIFIC, "PROPULSION", "Dimensional net engine thrust (N)", HistoryFieldType::COEFFICIENT);
+
+    AddHistoryOutput("THRUST_FLIGHT", "T_Flight", ScreenOutputFormat::SCIENTIFIC, "PROPULSION", "Net thrust projected along flight direction (N)", HistoryFieldType::COEFFICIENT);
+
+    AddHistoryOutput("SPECIFIC_THRUST", "T_Specific", ScreenOutputFormat::SCIENTIFIC, "PROPULSION", "Axial net thrust per unit intake mass flow (N/(kg/s))", HistoryFieldType::COEFFICIENT);
+
+
+    /*--------------------------------------------------*/
+    /*               THERMODYNAMIC PROPERTIES           */
+    /*--------------------------------------------------*/
+
+    AddHistoryOutput("TT_INLET", "Tt_Inlet", ScreenOutputFormat::SCIENTIFIC, "PROPULSION", "Intake total temperature (K)", HistoryFieldType::COEFFICIENT);
+
+    AddHistoryOutput("PT_INLET", "Pt_Inlet", ScreenOutputFormat::SCIENTIFIC, "PROPULSION", "Intake total pressure (Pa)", HistoryFieldType::COEFFICIENT);
+
+    AddHistoryOutput("TT_FAN_OUTLET", "Tt_FanOut", ScreenOutputFormat::SCIENTIFIC, "PROPULSION", "Fan discharge total temperature (K)", HistoryFieldType::COEFFICIENT);
+
+    AddHistoryOutput("PT_FAN_OUTLET", "Pt_FanOut", ScreenOutputFormat::SCIENTIFIC, "PROPULSION", "Fan discharge total pressure (Pa)", HistoryFieldType::COEFFICIENT);
+
+    AddHistoryOutput("TT_BYPASS", "Tt_Bypass", ScreenOutputFormat::SCIENTIFIC, "PROPULSION", "Mass-weighted bypass nozzle total temperature (K)", HistoryFieldType::COEFFICIENT);
+
+    AddHistoryOutput("PT_BYPASS", "Pt_Bypass", ScreenOutputFormat::SCIENTIFIC, "PROPULSION", "Mass-weighted bypass nozzle total pressure (Pa)", HistoryFieldType::COEFFICIENT);
+
+    AddHistoryOutput("TT_CORE", "Tt_Core", ScreenOutputFormat::SCIENTIFIC, "PROPULSION", "Mass-weighted core nozzle total temperature (K)", HistoryFieldType::COEFFICIENT);
+
+    AddHistoryOutput("PT_CORE", "Pt_Core", ScreenOutputFormat::SCIENTIFIC, "PROPULSION", "Mass-weighted core nozzle total pressure (Pa)", HistoryFieldType::COEFFICIENT);
+
+    AddHistoryOutput("FAN_PRESSURE_RATIO", "FPR", ScreenOutputFormat::FIXED, "PROPULSION", "Fan total pressure ratio", HistoryFieldType::COEFFICIENT);
+
+    AddHistoryOutput("FAN_TEMPERATURE_RATIO", "FTR", ScreenOutputFormat::FIXED, "PROPULSION", "Fan total temperature ratio", HistoryFieldType::COEFFICIENT);
+
+
+    /*--------------------------------------------------*/
+    /*                 POWER REQUIREMENTS               */
+    /*--------------------------------------------------*/
+
+    AddHistoryOutput("FAN_SPECIFIC_WORK", "W_Fan", ScreenOutputFormat::SCIENTIFIC, "PROPULSION", "Estimated specific fan work (J/kg)", HistoryFieldType::COEFFICIENT);
+
+    AddHistoryOutput("FAN_POWER", "P_Fan", ScreenOutputFormat::SCIENTIFIC, "PROPULSION", "Estimated aerodynamic fan power requirement (W)", HistoryFieldType::COEFFICIENT);
+
+    AddHistoryOutput("BYPASS_POWER", "P_Bypass", ScreenOutputFormat::SCIENTIFIC, "PROPULSION", "Estimated fan power transferred to bypass stream (W)", HistoryFieldType::COEFFICIENT);
+
+    AddHistoryOutput("PROPULSIVE_POWER", "P_Prop", ScreenOutputFormat::SCIENTIFIC, "PROPULSION", "Useful propulsive power (W)", HistoryFieldType::COEFFICIENT);
+
+
+    /*--------------------------------------------------*/
+    /*                 KINETIC ENERGY FLUXES            */
+    /*--------------------------------------------------*/
+
+    AddHistoryOutput("KINETIC_POWER_INLET", "KE_Inlet", ScreenOutputFormat::SCIENTIFIC, "PROPULSION", "Incoming freestream kinetic energy flux (W)", HistoryFieldType::COEFFICIENT);
+
+    AddHistoryOutput("KINETIC_POWER_EXHAUST", "KE_Exhaust", ScreenOutputFormat::SCIENTIFIC, "PROPULSION", "Total exhaust kinetic energy flux (W)", HistoryFieldType::COEFFICIENT);
+
+    AddHistoryOutput("KINETIC_POWER_GAIN", "KE_Gain", ScreenOutputFormat::SCIENTIFIC, "PROPULSION", "Increase in kinetic energy flux (W)", HistoryFieldType::COEFFICIENT);
+
+    AddHistoryOutput("KINETIC_POWER_GAIN_EXP", "KE_GainExp", ScreenOutputFormat::SCIENTIFIC, "PROPULSION", "Ideal ambient-pressure-adjusted kinetic energy gain (W)", HistoryFieldType::COEFFICIENT);
+
+
+    /*--------------------------------------------------*/
+    /*                 PROPULSIVE EFFICIENCY            */
+    /*--------------------------------------------------*/
+
+    AddHistoryOutput("PROPULSIVE_EFFICIENCY_KE", "Eta_PropKE", ScreenOutputFormat::FIXED, "PROPULSION", "Kinetic-energy-based propulsive efficiency diagnostic", HistoryFieldType::COEFFICIENT);
+
+    AddHistoryOutput("PROPULSIVE_EFFICIENCY_EXP", "Eta_PropExp", ScreenOutputFormat::FIXED, "PROPULSION", "Ideal pressure-adjusted propulsive efficiency diagnostic", HistoryFieldType::COEFFICIENT);
 }
 
 // The "AddHistoryOutput(" must not be split over multiple lines to ensure proper python parsing
@@ -4668,16 +4774,29 @@ CFlowOutput::BuildNetThrustSection(
     return section;
 }
 
-// Integrate thrust across three quadrature points  and solve generic thrust equation
-su2double CFlowOutput::IntegrateNetThrustSection(
+/*!
+ * \brief Integrate flow quantities across an engine section.
+ *
+ * The flow solution is first interpolated from the volume
+ * mesh nodes to the vertices of each intersection triangle.
+ *
+ * A three-point Gaussian quadrature rule is then used to
+ * integrate mass, momentum, pressure and energy fluxes.
+ *
+ * All integrated quantities are dimensional (SI units).
+ */
+
+NetThrustSection::SectionFlow<su2double>
+CFlowOutput::IntegrateNetThrustSection(
 
     const NetThrustSection::Section& section,
-
     const CVariable* nodes,
-
     const CConfig* config
 
 ) const {
+
+    using SectionFlow =
+        NetThrustSection::SectionFlow<su2double>;
 
 
     /*--- Reference flow properties ---*/
@@ -4688,13 +4807,27 @@ su2double CFlowOutput::IntegrateNetThrustSection(
 
     const auto p_ref = config->GetPressure_Ref();
 
-    const auto p_inf =
-        config->GetPressure_FreeStreamND();
+    const su2double p_inf =
+        config->GetPressure_FreeStreamND() * p_ref;
 
 
-    su2double local = 0.0;
+    /*--- Thermodynamic properties of a perfect gas ---*/
 
-    su2double global = 0.0;
+    const su2double gamma = config->GetGamma();
+
+    const su2double R =
+        config->GetGas_ConstantND() *
+        config->GetGas_Constant_Ref();
+
+    const su2double Cp =
+        gamma * R / (gamma - 1.0);
+
+
+    /*--- Local and globally integrated flow quantities ---*/
+
+    SectionFlow local;
+
+    SectionFlow global;
 
 
     /*--- Three-point triangle quadrature rule ---*/
@@ -4771,59 +4904,180 @@ su2double CFlowOutput::IntegrateNetThrustSection(
 
             su2double pq = 0.0;
 
-            su2double ux = 0.0;
-
-            su2double un = 0.0;
+            su2double uq[3] = {0.0, 0.0, 0.0};
 
 
-            for (unsigned short k = 0;
-                 k < 3;
-                 ++k) {
+            /*--- Interpolate primitive variables ---*/
+
+            for (unsigned short k = 0; k < 3; ++k) {
 
                 rq += w[k] * r[k];
 
                 pq += w[k] * p[k];
 
-                ux += w[k] * u[k][0];
+                for (unsigned short j = 0; j < 3; ++j)
 
-
-                for (unsigned short j = 0;
-                     j < 3;
-                     ++j)
-
-                    un +=
-
-                        w[k] * u[k][j] *
-
-                        section.normal[j];
+                    uq[j] += w[k] * u[k][j];
             }
 
 
-            /*--- Momentum and pressure thrust ---*/
+            /*--- Convert primitive variables to SI units ---*/
 
-            local += tri.area / 3.0 * (
+            const su2double rho = rq * rho_ref;
 
-                rho_ref * vel_ref * vel_ref *
-                rq * ux * un
+            const su2double pressure = pq * p_ref;
 
-                +
+            su2double velocity[3];
 
-                p_ref * (pq - p_inf) *
-                section.normal[0]
-            );
+            for (unsigned short j = 0; j < 3; ++j)
+
+                velocity[j] = uq[j] * vel_ref;
+
+
+            /*--- Compute normal velocity and velocity magnitude ---*/
+
+            su2double un = 0.0;
+
+            su2double velocity2 = 0.0;
+
+            for (unsigned short j = 0; j < 3; ++j) {
+
+                un += velocity[j] * section.normal[j];
+
+                velocity2 += velocity[j] * velocity[j];
+            }
+
+
+            /*--- Quadrature area weight ---*/
+
+            const double dA = tri.area / 3.0;
+
+
+            /*--- Differential mass flow rate [kg/s] ---*/
+
+            const su2double dm = rho * un * dA;
+
+            local.massFlow += dm;
+
+
+            /*--- Momentum flux and pressure force [N] ---*/
+
+            for (unsigned short j = 0; j < 3; ++j) {
+
+                local.momentumFlux[j] +=
+
+                    dm * velocity[j];
+
+
+                local.pressureForce[j] +=
+
+                    (pressure - p_inf) *
+                    section.normal[j] * dA;
+            }
+
+
+            /*--- Static temperature from the ideal gas law [K] ---*/
+
+            const su2double T = pressure / (rho * R);
+
+
+            /*--- Total temperature [K] ---*/
+
+            const su2double Tt =
+
+                T + velocity2 / (2.0 * Cp);
+
+
+            /*--- Total pressure [Pa] ---*/
+
+            const su2double Pt =
+
+                pressure *
+                pow(Tt / T, gamma / (gamma - 1.0));
+
+
+            /*--- Specific total enthalpy [J/kg] ---*/
+
+            const su2double ht = Cp * Tt;
+
+
+            /*--- Mass-weighted thermodynamic fluxes ---*/
+
+            local.totalTemperatureFlux += dm * Tt;
+
+            local.totalPressureFlux += dm * Pt;
+
+            local.totalEnthalpyFlux += dm * ht;
+
+
+            /*--- Kinetic energy flux [W] ---*/
+
+            local.kineticEnergyFlux +=
+
+                0.5 * dm * velocity2;
+
+
+            /*--- Equivalent velocity after ideal isentropic
+                  adjustment to ambient static pressure ---*/
+
+            const su2double velocityEq2 =
+
+                velocity2 +
+
+                2.0 * Cp * T *
+
+                (1.0 - pow(
+
+                    p_inf / pressure,
+
+                    (gamma - 1.0) / gamma
+
+                ));
+
+
+            /*--- Equivalent kinetic energy flux [W] ---*/
+
+            local.equivalentKineticEnergyFlux +=
+
+                0.5 * dm * velocityEq2;
         }
     }
 
 
-    /*--- Sum thrust across all MPI partitions ---*/
+    /*--- Pack local integral quantities for MPI reduction ---*/
+
+    su2double local_data[12] = {
+
+        local.massFlow,
+
+        local.momentumFlux[0],
+        local.momentumFlux[1],
+        local.momentumFlux[2],
+
+        local.pressureForce[0],
+        local.pressureForce[1],
+        local.pressureForce[2],
+
+        local.totalTemperatureFlux,
+        local.totalPressureFlux,
+        local.totalEnthalpyFlux,
+
+        local.kineticEnergyFlux,
+        local.equivalentKineticEnergyFlux
+    };
+
+    su2double global_data[12] = {0.0};
+
+
+    /*--- Sum integrated quantities across all MPI partitions ---*/
 
     SU2_MPI::Allreduce(
 
-        &local,
+        local_data,
 
-        &global,
+        global_data,
 
-        1,
+        12,
 
         MPI_DOUBLE,
 
@@ -4833,26 +5087,61 @@ su2double CFlowOutput::IntegrateNetThrustSection(
     );
 
 
+    /*--- Recover globally integrated quantities ---*/
+
+    global.massFlow = global_data[0];
+
+    for (unsigned short j = 0; j < 3; ++j) {
+
+        global.momentumFlux[j] = global_data[1+j];
+
+        global.pressureForce[j] = global_data[4+j];
+    }
+
+    global.totalTemperatureFlux = global_data[7];
+
+    global.totalPressureFlux = global_data[8];
+
+    global.totalEnthalpyFlux = global_data[9];
+
+    global.kineticEnergyFlux = global_data[10];
+
+    global.equivalentKineticEnergyFlux = global_data[11];
+
+
     return global;
 }
 
+/*!
+ * \brief Evaluate engine thrust and performance quantities.
+ *
+ * The intake and fan discharge properties are obtained
+ * from SU2's existing boundary surface analysis.
+ *
+ * The bypass and core nozzle properties are obtained
+ * from the internal plane-intersection integration.
+ *
+ * All dimensional quantities are reported in SI units.
+ */
 
 void CFlowOutput::SetNetThrust(
 
     const CSolver* const* solver,
-
     const CGeometry* geometry,
+    CConfig* config
 
-    CConfig* config) {
-
+) {
 
     if (!config->GetNetThrust())
         return;
 
 
-    /*--- Identify the intake analysis marker ---*/
+    /*--- Identify the engine analysis markers ---*/
 
     int intake = -1;
+
+    int fan_outlet = -1;
+
 
     for (unsigned short i = 0;
 
@@ -4860,23 +5149,29 @@ void CFlowOutput::SetNetThrust(
 
          ++i) {
 
-        if (config->GetMarker_Analyze_TagBound(i) ==
+        const auto& tag =
+            config->GetMarker_Analyze_TagBound(i);
 
-            config->GetNetThrustIntake()) {
+
+        if (tag == config->GetNetThrustIntake())
 
             intake = i;
 
-            break;
-        }
+
+        if (tag == "fan_outlet")
+
+            fan_outlet = i;
     }
 
 
-    if (intake < 0) {
+    /*--- Check that the required markers are available ---*/
+
+    if (intake < 0 || fan_outlet < 0) {
 
         SU2_MPI::Error(
 
-            "NET_THRUST_INTAKE must also be "
-            "included in MARKER_ANALYZE.",
+            "NET_THRUST requires the intake and "
+            "fan_outlet markers in MARKER_ANALYZE.",
 
             CURRENT_FUNCTION
         );
@@ -4915,28 +5210,15 @@ void CFlowOutput::SetNetThrust(
     }
 
 
+    /*--- Obtain the current flow solution ---*/
+
     const auto* nodes =
         solver[FLOW_SOL]->GetNodes();
 
 
-    /*--- Obtain intake mass flow ---*/
+    /*--- Integrate bypass nozzle flow quantities ---*/
 
-    const su2double m_in =
-
-        fabs(config->GetSurface_MassFlow(intake));
-
-
-    /*--- Ram drag ---*/
-
-    const su2double ram =
-
-        m_in *
-        config->GetVelocity_FreeStream()[0];
-
-
-    /*--- Bypass nozzle gross thrust ---*/
-
-    const su2double bypass =
+    const auto BypassFlow =
 
         IntegrateNetThrustSection(
 
@@ -4948,9 +5230,9 @@ void CFlowOutput::SetNetThrust(
         );
 
 
-    /*--- Core nozzle gross thrust ---*/
+    /*--- Integrate core nozzle flow quantities ---*/
 
-    const su2double core =
+    const auto CoreFlow =
 
         IntegrateNetThrustSection(
 
@@ -4962,12 +5244,442 @@ void CFlowOutput::SetNetThrust(
         );
 
 
-    /*--- Net thrust ---*/
+    /*--- Small denominator tolerances ---*/
 
-    const su2double T_net = bypass + core - ram;
+    const su2double eps_mass = 1.0e-12;
+
+    const su2double eps_power = 1.0e-12;
 
 
-    /*--- Store the total net thrust ---*/
+    /*--- Undefined performance metric ---*/
+
+    const su2double undefined =
+        std::numeric_limits<double>::quiet_NaN();
+
+
+    /*--------------------------------------------------*/
+    /*                  MASS FLOW RATES                 */
+    /*--------------------------------------------------*/
+
+
+    /*--- Intake mass flow [kg/s] ---*/
+
+    const su2double m_in =
+
+        fabs(config->GetSurface_MassFlow(intake));
+
+
+    /*--- Bypass and core mass flow [kg/s] ---*/
+
+    const su2double m_bypass = BypassFlow.massFlow;
+
+    const su2double m_core = CoreFlow.massFlow;
+
+
+    /*--- Total exhaust mass flow [kg/s] ---*/
+
+    const su2double m_exhaust = m_bypass + m_core;
+
+
+    /*--- Engine mass conservation error [%] ---*/
+
+    su2double mass_error = undefined;
+
+    if (m_in > eps_mass)
+
+        mass_error =
+
+            100.0 * (m_exhaust - m_in) / m_in;
+
+
+    /*--- Bypass ratio ---*/
+
+    su2double BPR = undefined;
+
+    if (m_core > eps_mass && m_bypass >= 0.0)
+
+        BPR = m_bypass / m_core;
+
+
+    /*--------------------------------------------------*/
+    /*                    ENGINE THRUST                 */
+    /*--------------------------------------------------*/
+
+
+    /*--- Dimensional freestream velocity [m/s] ---*/
+
+    const auto* V_inf =
+
+        config->GetVelocity_FreeStream();
+
+
+    su2double V_inf2 = 0.0;
+
+    for (unsigned short j = 0; j < 3; ++j)
+
+        V_inf2 += V_inf[j] * V_inf[j];
+
+
+    const su2double V_inf_mag = sqrt(V_inf2);
+
+
+    /*--- Gross thrust and ram drag vectors [N] ---*/
+
+    su2double T_bypass[3] = {0.0};
+
+    su2double T_core[3] = {0.0};
+
+    su2double T_ram[3] = {0.0};
+
+    su2double T_net_vec[3] = {0.0};
+
+
+    for (unsigned short j = 0; j < 3; ++j) {
+
+        T_bypass[j] =
+
+            BypassFlow.momentumFlux[j] +
+
+            BypassFlow.pressureForce[j];
+
+
+        T_core[j] =
+
+            CoreFlow.momentumFlux[j] +
+
+            CoreFlow.pressureForce[j];
+
+
+        T_ram[j] = m_in * V_inf[j];
+
+
+        T_net_vec[j] =
+
+            T_bypass[j] +
+
+            T_core[j] -
+
+            T_ram[j];
+    }
+
+
+    /*--- Axial net thrust: preserve original definition ---*/
+
+    const su2double T_net = T_net_vec[0];
+
+
+    /*--- Net thrust projected along the flight direction ---*/
+
+    su2double T_flight = undefined;
+
+    if (V_inf_mag > 1.0e-12) {
+
+        T_flight = 0.0;
+
+        for (unsigned short j = 0; j < 3; ++j)
+
+            T_flight +=
+
+                T_net_vec[j] * V_inf[j] / V_inf_mag;
+    }
+
+
+    /*--------------------------------------------------*/
+    /*               THERMODYNAMIC PROPERTIES           */
+    /*--------------------------------------------------*/
+
+
+    /*--- Perfect gas properties ---*/
+
+    const su2double gamma = config->GetGamma();
+
+    const su2double R =
+
+        config->GetGas_ConstantND() *
+
+        config->GetGas_Constant_Ref();
+
+
+    const su2double Cp =
+
+        gamma * R / (gamma - 1.0);
+
+
+    /*--- Intake total temperature and pressure ---*/
+
+    const su2double Tt2 =
+
+        config->GetSurface_TotalTemperature(intake);
+
+
+    const su2double Pt2 =
+
+        config->GetSurface_TotalPressure(intake);
+
+
+    /*--- Fan discharge total temperature and pressure ---*/
+
+    const su2double Tt13 =
+
+        config->GetSurface_TotalTemperature(fan_outlet);
+
+
+    const su2double Pt13 =
+
+        config->GetSurface_TotalPressure(fan_outlet);
+
+
+    /*--- Mass-weighted bypass nozzle properties ---*/
+
+    su2double Tt19 = undefined;
+
+    su2double Pt19 = undefined;
+
+
+    if (m_bypass > eps_mass) {
+
+        Tt19 =
+
+            BypassFlow.totalTemperatureFlux / m_bypass;
+
+
+        Pt19 =
+
+            BypassFlow.totalPressureFlux / m_bypass;
+    }
+
+
+    /*--- Mass-weighted core nozzle properties ---*/
+
+    su2double Tt9 = undefined;
+
+    su2double Pt9 = undefined;
+
+
+    if (m_core > eps_mass) {
+
+        Tt9 =
+
+            CoreFlow.totalTemperatureFlux / m_core;
+
+
+        Pt9 =
+
+            CoreFlow.totalPressureFlux / m_core;
+    }
+
+
+    /*--- Fan pressure ratio ---*/
+
+    su2double FPR = undefined;
+
+    if (Pt2 > 0.0 && Pt13 > 0.0)
+
+        FPR = Pt13 / Pt2;
+
+
+    /*--- Fan temperature ratio ---*/
+
+    su2double FTR = undefined;
+
+    if (Tt2 > 0.0 && Tt13 > 0.0)
+
+        FTR = Tt13 / Tt2;
+
+
+    /*--------------------------------------------------*/
+    /*                 FAN POWER REQUIREMENT            */
+    /*--------------------------------------------------*/
+
+
+    /*--- Specific fan work [J/kg] ---*/
+
+    su2double w_fan = undefined;
+
+    if (Tt2 > 0.0 && Tt13 > 0.0)
+
+        w_fan = Cp * (Tt13 - Tt2);
+
+
+    /*--- Estimated total aerodynamic fan power [W] ---*/
+
+    const su2double P_fan = m_in * w_fan;
+
+
+    /*--- Power transferred to the bypass stream [W] ---*/
+
+    const su2double P_bypass = m_bypass * w_fan;
+
+
+    /*--------------------------------------------------*/
+    /*                 PROPULSIVE EFFICIENCY            */
+    /*--------------------------------------------------*/
+
+
+    /*--- Useful propulsive power [W] ---*/
+
+    su2double P_prop = 0.0;
+
+    for (unsigned short j = 0; j < 3; ++j)
+
+        P_prop += T_net_vec[j] * V_inf[j];
+
+
+    /*--- Incoming freestream kinetic energy flux [W] ---*/
+
+    const su2double E_in =
+
+        0.5 * m_in * V_inf2;
+
+
+    /*--- Exhaust kinetic energy flux [W] ---*/
+
+    const su2double E_out =
+
+        BypassFlow.kineticEnergyFlux +
+
+        CoreFlow.kineticEnergyFlux;
+
+
+    /*--- Increase in kinetic energy flux [W] ---*/
+
+    const su2double delta_E = E_out - E_in;
+
+
+    /*--- Kinetic-energy-based propulsive efficiency ---*/
+
+    su2double eta_p_KE = undefined;
+
+    if (delta_E > eps_power &&
+
+        m_in > eps_mass &&
+
+        m_bypass > eps_mass &&
+
+        m_core > eps_mass)
+
+        eta_p_KE = P_prop / delta_E;
+
+
+    /*--- Ideal ambient-pressure-adjusted energy flux [W] ---*/
+
+    const su2double E_out_eq =
+
+        BypassFlow.equivalentKineticEnergyFlux +
+
+        CoreFlow.equivalentKineticEnergyFlux;
+
+
+    const su2double delta_E_eq = E_out_eq - E_in;
+
+
+    /*--- Ideal pressure-adjusted efficiency diagnostic ---*/
+
+    su2double eta_p_exp = undefined;
+
+    if (delta_E_eq > eps_power &&
+
+        m_in > eps_mass &&
+
+        m_bypass > eps_mass &&
+
+        m_core > eps_mass)
+
+        eta_p_exp = P_prop / delta_E_eq;
+
+
+    /*--- Specific thrust [N/(kg/s)] ---*/
+
+    su2double specific_thrust = undefined;
+
+    if (m_in > eps_mass)
+
+        specific_thrust = T_net / m_in;
+
+
+    /*--------------------------------------------------*/
+    /*                   HISTORY OUTPUTS                */
+    /*--------------------------------------------------*/
+
+
+    /*--- Mass flow rates ---*/
+
+    SetHistoryOutputValue("MASS_FLOW_INLET", m_in);
+
+    SetHistoryOutputValue("MASS_FLOW_BYPASS", m_bypass);
+
+    SetHistoryOutputValue("MASS_FLOW_CORE", m_core);
+
+    SetHistoryOutputValue("MASS_FLOW_EXHAUST", m_exhaust);
+
+    SetHistoryOutputValue("MASS_BALANCE_ERROR", mass_error);
+
+    SetHistoryOutputValue("BYPASS_RATIO", BPR);
+
+
+    /*--- Thrust decomposition ---*/
+
+    SetHistoryOutputValue("THRUST_BYPASS", T_bypass[0]);
+
+    SetHistoryOutputValue("THRUST_CORE", T_core[0]);
+
+    SetHistoryOutputValue("RAM_DRAG", T_ram[0]);
 
     SetHistoryOutputValue("THRUST_NET", T_net);
+
+    SetHistoryOutputValue("THRUST_FLIGHT", T_flight);
+
+    SetHistoryOutputValue("SPECIFIC_THRUST", specific_thrust);
+
+
+    /*--- Thermodynamic properties ---*/
+
+    SetHistoryOutputValue("TT_INLET", Tt2);
+
+    SetHistoryOutputValue("PT_INLET", Pt2);
+
+    SetHistoryOutputValue("TT_FAN_OUTLET", Tt13);
+
+    SetHistoryOutputValue("PT_FAN_OUTLET", Pt13);
+
+    SetHistoryOutputValue("TT_BYPASS", Tt19);
+
+    SetHistoryOutputValue("PT_BYPASS", Pt19);
+
+    SetHistoryOutputValue("TT_CORE", Tt9);
+
+    SetHistoryOutputValue("PT_CORE", Pt9);
+
+    SetHistoryOutputValue("FAN_PRESSURE_RATIO", FPR);
+
+    SetHistoryOutputValue("FAN_TEMPERATURE_RATIO", FTR);
+
+
+    /*--- Power requirements ---*/
+
+    SetHistoryOutputValue("FAN_SPECIFIC_WORK", w_fan);
+
+    SetHistoryOutputValue("FAN_POWER", P_fan);
+
+    SetHistoryOutputValue("BYPASS_POWER", P_bypass);
+
+    SetHistoryOutputValue("PROPULSIVE_POWER", P_prop);
+
+
+    /*--- Energy fluxes ---*/
+
+    SetHistoryOutputValue("KINETIC_POWER_INLET", E_in);
+
+    SetHistoryOutputValue("KINETIC_POWER_EXHAUST", E_out);
+
+    SetHistoryOutputValue("KINETIC_POWER_GAIN", delta_E);
+
+    SetHistoryOutputValue("KINETIC_POWER_GAIN_EXP", delta_E_eq);
+
+
+    /*--- Propulsive efficiency ---*/
+
+    SetHistoryOutputValue("PROPULSIVE_EFFICIENCY_KE", eta_p_KE);
+
+    SetHistoryOutputValue("PROPULSIVE_EFFICIENCY_EXP", eta_p_exp);
 }
