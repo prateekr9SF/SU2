@@ -120,6 +120,27 @@ struct Section {
     double area = 0.0;
 };
 
+
+/*--- Plane-volume element intersection ---*/
+
+/*!
+ * \brief Intersect one convex volume element with a prescribed plane.
+ *
+ * \param[in] id      Global volume-element ID.
+ * \param[in] local   Element node IDs in the local MPI mesh.
+ * \param[in] global  Corresponding globally unique mesh node IDs.
+ * \param[in] xyz     Corresponding Cartesian nodal coordinates.
+ * \param[in] edges   Pairs of indices into the element's node arrays
+ *                     (NOT local or global mesh node IDs).
+ * \param[in] origin  A point on the integration plane.
+ * \param[in] normal  Unit normal defining the positive/downstream side.
+ * \return Cut polygon and integration triangles; an empty vertex list
+ *         denotes no nonzero-area intersection.
+ *
+ * Node arrays must have matching sizes and ordering. Intersections are
+ * computed along straight element edges; angle sorting and fan
+ * triangulation assume that the resulting polygon is convex.
+ */
 inline Polygon Intersect(
 
     unsigned long id,
@@ -148,7 +169,11 @@ inline Polygon Intersect(
     bool negative = false;
     bool positive = false;
 
-    /*--- Signed distance from the integration plane ---*/
+    /*--- Signed distance: d_i = n . (x_i - origin).
+     * Negative and positive values identify opposite sides of the plane.
+     * Distances within the absolute tolerance (1e-12 mesh-length units)
+     * are treated as zero for intersections passing through mesh nodes.
+    ---*/
 
     for (size_t i = 0; i < count; ++i) {
 
@@ -157,11 +182,19 @@ inline Polygon Intersect(
         if (std::abs(d[i]) < 1.e-12)
             d[i] = 0.0;
 
+        // Record whether any vertex lies strictly on either side.
         negative |= d[i] < 0.0;
         positive |= d[i] > 0.0;
     }
 
-    /*--- Reject elements that do not intersect ---*/
+    /*--- Reject uncut elements and handle coincident faces.
+     *
+     * A genuine cut has nodes on both sides. If the plane coincides with
+     * an element face, admit only the element on the negative side.
+     * This prevents two neighboring elements from counting that face twice.
+     * Cases touching only an edge or point are rejected later by the
+     * minimum-vertex and nonzero-area checks.
+     ---*/
 
     if (!negative ||
         (!positive &&
@@ -170,10 +203,15 @@ inline Polygon Intersect(
         return result;
 
 
-    /*--- Store unique intersection vertices ---*/
+    /*--- Use global edge/node keys to remove duplicate cut vertices.
+     * An element edge is visited only once by the caller, but a node
+     * lying on the plane can be encountered through several edges.
+     ---*/
 
     std::map<Key, Vertex> unique;
 
+    // Special case: an original mesh node lies on the plane. Both stored
+    // endpoints refer to that node and t = 0 gives its solution exactly.
     auto addNode = [&](unsigned short a) {
 
         const Key key = {{global[a], global[a]}};
@@ -191,7 +229,10 @@ inline Polygon Intersect(
     };
 
 
-    /*--- Intersect each volume-element edge ---*/
+    /*--- Intersect each volume-element edge.
+     * Its endpoints are indexed in the element-local node arrays.
+     * Opposite signed distances mean the edge crosses the plane.
+     ---*/
 
     for (const auto& edge : edges) {
 
@@ -204,21 +245,34 @@ inline Polygon Intersect(
         if (d[b] == 0.0)
             addNode(b);
 
+        // Endpoints on the plane were already handled above. An edge
+        // wholly on one side produces no additional intersection vertex.
         if (!((d[a] < 0.0 && d[b] > 0.0) ||
               (d[a] > 0.0 && d[b] < 0.0)))
             continue;
 
 
-        /*--- Consistent ordering of global node IDs ---*/
+        /*--- Canonicalize the edge orientation by global node ID.
+         * Neighboring elements and MPI ranks may list the same edge in
+         * opposite directions. Sorting gives them identical keys and
+         * makes the interpolation fraction refer to the same direction.
+         ---*/
 
         if (global[a] > global[b])
             std::swap(a, b);
 
 
-        /*--- Interpolation factor ---*/
+        /*--- Linear edge-plane intersection:
+         *     x(t) = (1-t) * x_a + t * x_b
+         *     d(t) = (1-t) * d_a + t * d_b = 0
+         * Hence t = d_a / (d_a - d_b). The opposite signs guarantee
+         * a nonzero denominator and an intersection within the edge.
+         ---*/
 
         const double t = d[a] / (d[a] - d[b]);
 
+        // Preserve the endpoint IDs as well as the intersection coordinates;
+        // keys will later be used to join adjacent cut polygons.
         const Key key = {{global[a], global[b]}};
 
         Vec x{};
@@ -250,7 +304,10 @@ inline Polygon Intersect(
         return result;
 
 
-    /*--- Calculate polygon centroid ---*/
+    /*--- Compute the arithmetic mean of the cut vertices.
+     * For a convex polygon this provides an interior reference point for
+     * ordering the vertices. It need not be the area-weighted centroid.
+     ---*/
 
     Vec centre{};
 
@@ -265,7 +322,11 @@ inline Polygon Intersect(
     }
 
 
-    /*--- Construct local in-plane coordinate system ---*/
+    /*--- Construct a local orthonormal basis (e1, e2) in the plane.
+     * Select a Cartesian axis that is not nearly parallel to the normal
+     * to avoid a degenerate cross product, then set
+     *     e1 = normalize(n x axis),    e2 = n x e1.
+     ---*/
 
     const Vec axis =
         std::abs(normal[0]) < 0.9
@@ -277,7 +338,10 @@ inline Polygon Intersect(
     const auto e2 = Cross(normal, e1);
 
 
-    /*--- Order the polygon vertices circumferentially ---*/
+    /*--- Sort the vertices by their polar angle around the reference point.
+     * atan2 resolves the full angular range in the (e1, e2) plane.
+     * This turns the unordered edge intersections into a boundary loop.
+     ---*/
 
     auto angle = [&](const Vertex& v) {
 
@@ -302,7 +366,12 @@ inline Polygon Intersect(
     );
 
 
-    /*--- Triangulate the intersection polygon ---*/
+    /*--- Fan triangulation of the ordered convex polygon.
+     * For m vertices, use vertex 0 as a common anchor and create
+     * m-2 triangles: (0,1,2), (0,2,3), ..., (0,m-2,m-1).
+     * The three-point flow quadrature is performed later in CFlowOutput,
+     * not here.
+     ---*/
 
     for (size_t i = 1;
          i + 1 < result.vertices.size();
@@ -319,6 +388,8 @@ inline Polygon Intersect(
             Sub(c.pos, a.pos)
         );
 
+        // Triangle area A = 0.5 * |(b-a) x (c-a)|. Using the magnitude
+        // avoids dependence on the triangle's orientation.
         const double area =
             0.5 * std::sqrt(Dot(cross, cross));
 
@@ -333,12 +404,24 @@ inline Polygon Intersect(
         }
     }
 
+
+    // A tangency may yield three or more coincident/collinear vertices.
+    // Return an empty polygon if no positive-area triangle was constructed.
     if (result.area == 0.0)
         result.vertices.clear();
 
     return result;
 }
 
+/*--- Global cut-polygon connectivity and integration ownership ---*/
+
+/*!
+ * \brief Mapping of global cut-element IDs to connected components.
+ *
+ * The caller gathers the intersection keys from all MPI ranks before
+ * invoking Connect. This allows the two nozzle/exterior regions to be
+ * distinguished even when a region spans many partitions.
+ */
 struct Components {
 
     std::map<unsigned long, size_t> component;
@@ -348,6 +431,25 @@ struct Components {
     size_t count = 0;
 };
 
+/*!
+ * \brief Join cut polygons using shared intersection-vertex keys.
+ *
+ * Each MPI rank describes every local nonempty cut using the same packed
+ * record format (all entries are unsigned long integers):
+ *
+ *   [global_element_ID, number_of_cut_vertices,
+ *    key0_node0, key0_node1, key1_node0, key1_node1, ...]
+ *
+ * \param[in] packed   Concatenated records from every MPI rank.
+ * \param[in] counts   Number of packed integer entries sent by each rank.
+ * \param[in] offsets  Offset of each rank's block within packed, in entries.
+ * \return Connected-component and unique owner maps for all cut elements.
+ *
+ * A union-find (disjoint-set) structure joins polygons that share a cut
+ * vertex. Overlapping/halo copies of a global element share a single ID;
+ * its first occurrence in rank order is selected as the integration owner.
+ * The caller later uses component areas to select the internal nozzle.
+ */
 inline Components Connect(
 
     const std::vector<unsigned long>& packed,
@@ -356,16 +458,21 @@ inline Components Connect(
 
     const std::vector<int>& offsets) {
 
+    // Convert sparse global element IDs to dense union-find indices.
     std::map<unsigned long, size_t> index;
 
+    // The first polygon encountered for each globally unique cut vertex.
     std::map<Key, size_t> first;
 
+    // Disjoint-set parent links. parent[i] == i denotes a component root.
     std::vector<size_t> parent;
 
     Components result;
 
-
-    /*--- Find the root of each connected component ---*/
+    /*--- Find the root of the component containing polygon i.
+     * Path halving shortens the parent chain as the tree is traversed,
+     * reducing the cost of later connectivity queries.
+     ---*/
 
     auto root = [&](size_t i) {
 
@@ -380,7 +487,10 @@ inline Components Connect(
     };
 
 
-    /*--- Process polygons from all MPI ranks ---*/
+    /*--- Process the packed polygon records in ascending rank order.
+     * MPI communication is performed by CFlowOutput before this call;
+     * every rank reconstructs the same global connectivity from the data.
+     ---*/
 
     for (size_t rank = 0;
          rank < counts.size();
@@ -393,18 +503,24 @@ inline Components Connect(
         for (size_t p = offsets[rank];
              p < end;) {
 
+            // Read the element ID and the number of vertex keys. Each key
+            // consumes two subsequent entries in the packed array.
             const auto id = packed[p++];
 
             const auto n = packed[p++];
 
-
+            // Reuse the existing disjoint-set index for a halo copy, or
+            // allocate a new index for a previously unseen global element.
             auto ins =
                 index.emplace(id, parent.size());
 
             const size_t i = ins.first->second;
 
 
-            /*--- Establish unique element ownership ---*/
+            /*--- The first occurrence of the global element owns its cut.
+             * Thus only one rank will integrate the polygon even when the
+             * original volume element is present as a halo on other ranks.
+            ---*/
 
             if (ins.second) {
 
@@ -417,7 +533,11 @@ inline Components Connect(
             }
 
 
-            /*--- Connect polygons sharing vertices ---*/
+            /*--- Union polygons sharing any intersection-vertex key.
+             * The first map records a representative polygon for each
+             * vertex. If another polygon has that key, their sets must
+             * represent the same connected cross-sectional region.
+            ---*/
 
             for (unsigned long j = 0; j < n; ++j) {
 
@@ -432,6 +552,7 @@ inline Components Connect(
 
                 if (!entry.second) {
 
+                    // Merge the two disjoint sets only if their roots differ.
                     auto a = root(i);
 
                     auto b = root(entry.first->second);
@@ -444,7 +565,11 @@ inline Components Connect(
     }
 
 
-    /*--- Assign compact connected-component indices ---*/
+    /*--- Convert disjoint-set roots to consecutive component IDs.
+     * The ID itself has no physical meaning (component 0 is not
+     * necessarily the nozzle). CFlowOutput computes each component's
+     * global area and selects the smaller, isolated nozzle region.
+     ---*/
 
     std::map<size_t, size_t> compact;
 
