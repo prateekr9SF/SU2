@@ -120,6 +120,76 @@ struct Section {
     double area = 0.0;
 };
 
+/*--- Integrated sectional flow quantities ---*/
+
+/*!
+ * \brief Flow quantities integrated over an engine section.
+ *
+ * This structure stores the instantaneous integral quantities
+ * evaluated using the cached geometric integration triangles.
+ *
+ * Unlike Section, which contains stationary geometric data,
+ * these quantities are recomputed whenever the flow solution
+ * is updated and engine performance is evaluated.
+ *
+ * All fluxes use a downstream-oriented unit normal.
+ *
+ * The scalar type is templated to support both passive double
+ * precision calculations and SU2's active su2double type.
+ */
+
+template <typename Scalar>
+struct SectionFlow {
+
+    /*--- Mass transport ---*/
+
+    // Mass flow rate:
+    // Integral of rho * Vn over the section [kg/s].
+    Scalar massFlow = 0.0;
+
+
+    /*--- Momentum transport ---*/
+
+    // Cartesian momentum flux components:
+    // Integral of rho * Vn * V_i over the section [N].
+    std::array<Scalar, 3> momentumFlux =
+        {{0.0, 0.0, 0.0}};
+
+
+    /*--- Pressure contribution ---*/
+
+    // Cartesian pressure force components:
+    // Integral of (p - p_inf) * n_i over the section [N].
+    std::array<Scalar, 3> pressureForce =
+        {{0.0, 0.0, 0.0}};
+
+
+    /*--- Thermodynamic transport ---*/
+
+    // Mass-weighted total temperature integral:
+    // Integral of rho * Vn * Tt over the section [kg K/s].
+    Scalar totalTemperatureFlux = 0.0;
+
+    // Mass-weighted total pressure integral:
+    // Integral of rho * Vn * Pt over the section [kg Pa/s].
+    Scalar totalPressureFlux = 0.0;
+
+    // Total enthalpy flux:
+    // Integral of rho * Vn * ht over the section [W].
+    Scalar totalEnthalpyFlux = 0.0;
+
+
+    /*--- Mechanical energy transport ---*/
+
+    // Kinetic energy flux:
+    // Integral of 0.5 * rho * Vn * |V|^2 over the section [W].
+    Scalar kineticEnergyFlux = 0.0;
+
+    // Kinetic energy flux following ideal isentropic
+    // adjustment to ambient static pressure [W].
+    Scalar equivalentKineticEnergyFlux = 0.0;
+
+};
 
 /*--- Plane-volume element intersection ---*/
 
