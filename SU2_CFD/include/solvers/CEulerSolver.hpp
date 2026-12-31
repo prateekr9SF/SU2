@@ -30,6 +30,9 @@
 #include "CFVMFlowSolverBase.hpp"
 #include "../variables/CEulerVariable.hpp"
 
+#include "CEngineMatching.hpp"
+#include <limits>
+
 /*!
  * \class CEulerSolver
  * \ingroup Euler_Equations
@@ -162,6 +165,53 @@ protected:
   su2activematrix NuOut;
 
   vector<su2matrix<complex<su2double> > > CkInflow, CkOutflow1, CkOutflow2;
+
+  /*--------------------------------------------------*/
+  /*              ENGINE MASS-FLOW MATCHING           */
+  /*--------------------------------------------------*/
+
+  /*! \brief Numerical parameters for engine mass-flow matching. */
+
+  CEngineMatchingOptions EngineMatchingOptions;
+
+
+  /*! \brief Persistent state of the engine matching algorithm. */
+
+  CEngineMatchingState EngineMatchingState;
+
+
+  /*!
+  * \brief Last CFD iteration at which engine matching
+  *        was evaluated.
+  *
+  * Prevents multiple pressure updates within the same
+  * CFD iteration.
+  */
+
+  unsigned long EngineMatchingLastIter =
+    std::numeric_limits<unsigned long>::max();
+
+    /*!
+  * \brief Enforce mass conservation across the engine
+  *        by adjusting the fan-face static pressure.
+  *
+  * This function integrates the mass flow rates at the
+  * engine boundary markers, evaluates the propulsion
+  * residual, and computes a safeguarded pressure
+  * correction using the engine matching algorithm.
+  *
+  * The pressure is updated only on the finest mesh
+  * level and at prescribed CFD iteration intervals.
+  *
+  * \param[in] geometry - Computational grid.
+  * \param[in,out] config - Configuration parameters
+  *                         and engine boundary pressure.
+  */
+
+  void UpdateEngineMassMatching(
+    CGeometry *geometry,
+    CConfig *config
+  );
 
   /*--- End of Turbomachinery Solver Variables ---*/
 
@@ -1595,5 +1645,21 @@ public:
    * \brief The Euler and NS solvers support MPI+OpenMP.
    */
   inline bool GetHasHybridParallel() const final { return true; }
+
+  /*!
+  * \brief Retrieve the current engine matching state.
+  *
+  * Provides read-only access to the mass-flow residual,
+  * pressure correction, convergence status, and other
+  * engine matching quantities.
+  *
+  * \return Current engine matching state.
+  */
+
+  const CEngineMatchingState& GetEngineMatchingState() const {
+
+  return EngineMatchingState;
+
+}
 
 };
