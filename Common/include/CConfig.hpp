@@ -290,6 +290,28 @@ private:
   su2double **Inlet_Velocity;                /*!< \brief Specified flow velocity vectors for supersonic inlet boundaries. */
   su2double **Inlet_SpeciesVal;              /*!< \brief Specified species vector for inlet boundaries. */
   su2double **Inlet_TurbVal;                 /*!< \brief Specified turbulent intensity and viscosity ratio for inlet boundaries. */
+  /*--- Engine mass-flow matching parameters ---*/
+
+  bool Engine_MassMatching; 
+  /*!< \brief Enable iterative engine mass-flow matching. */
+
+  unsigned long Engine_Matching_StartIter;
+  /*!< \brief Iteration at which mass-flow matching begins. */
+
+  unsigned long Engine_Matching_UpdateFreq;
+  /*!< \brief Number of iterations between pressure updates. */
+
+  su2double Engine_Matching_Tol;
+  /*!< \brief Relative mass-flow matching tolerance. */
+
+  su2double Engine_Matching_Relaxation;
+  /*!< \brief Relaxation factor for pressure correction. */
+
+  su2double Engine_Matching_PressurePerturbation;
+  /*!< \brief Pressure perturbation for sensitivity estimation (Pa). */
+
+  su2double Engine_Matching_MaxPressureStep;
+  /*!< \brief Maximum allowable pressure correction (Pa). */
   su2double *EngineInflow_Target;            /*!< \brief Specified fan face targets for nacelle boundaries. */
   su2double *Inflow_Mach;                    /*!< \brief Specified fan face mach for nacelle boundaries. */
   su2double *Inflow_Pressure;                /*!< \brief Specified fan face pressure for nacelle boundaries. */
