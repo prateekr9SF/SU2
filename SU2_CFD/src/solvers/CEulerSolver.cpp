@@ -1549,6 +1549,405 @@ void CEulerSolver::SetInitialCondition(CGeometry **geometry, CSolver ***solver_c
 
 }
 
+/*!
+ * \brief Enforce engine mass conservation by adjusting
+ *        the fan-face static pressure.
+ *
+ * Mass flow rates are integrated over the three engine
+ * boundary markers using the current CFD solution.
+ *
+ * The globally integrated mass-flow rates are passed
+ * to the independent engine matching algorithm.
+ *
+ * All pressure quantities are dimensional [Pa].
+ * All mass-flow quantities are dimensional [kg/s].
+ */
+
+void CEulerSolver::UpdateEngineMassMatching(
+    CGeometry *geometry,
+    CConfig *config
+) {
+
+  /*--------------------------------------------------*/
+  /*              ITERATION SCHEDULING                */
+  /*--------------------------------------------------*/
+
+  const unsigned long InnerIter =
+      config->GetInnerIter();
+
+  const unsigned long StartIter =
+      config->GetEngine_Matching_StartIter();
+
+  const unsigned long UpdateFreq =
+      config->GetEngine_Matching_UpdateFreq();
+
+
+  /*--- Check the pressure-update frequency. ---*/
+
+  if (UpdateFreq == 0) {
+
+    SU2_MPI::Error(
+        "ENGINE_MATCHING_UPDATE_FREQ must be positive.",
+        CURRENT_FUNCTION
+    );
+
+  }
+
+
+  /*--- Allow the initial CFD solution to develop. ---*/
+
+  if (InnerIter < StartIter)
+    return;
+
+
+  /*--- Update pressure only at prescribed intervals. ---*/
+
+  if ((InnerIter - StartIter) % UpdateFreq != 0)
+    return;
+
+
+  /*--- Prevent repeated updates within one iteration. ---*/
+
+  if (InnerIter == EngineMatchingLastIter)
+    return;
+
+
+  EngineMatchingLastIter = InnerIter;
+
+
+  /*--------------------------------------------------*/
+  /*          ENGINE MATCHING PARAMETERS              */
+  /*--------------------------------------------------*/
+
+  EngineMatchingOptions.tolerance =
+      SU2_TYPE::GetValue(
+          config->GetEngine_Matching_Tol()
+      );
+
+  EngineMatchingOptions.relaxation =
+      SU2_TYPE::GetValue(
+          config->GetEngine_Matching_Relaxation()
+      );
+
+  EngineMatchingOptions.pressurePerturbation =
+      SU2_TYPE::GetValue(
+          config->GetEngine_Matching_PressurePerturbation()
+      );
+
+  EngineMatchingOptions.maxPressureStep =
+      SU2_TYPE::GetValue(
+          config->GetEngine_Matching_MaxPressureStep()
+      );
+
+
+  /*--- Validate the numerical parameters. ---*/
+
+  if (!(EngineMatchingOptions.tolerance > 0.0) ||
+      !(EngineMatchingOptions.relaxation > 0.0) ||
+      !(EngineMatchingOptions.relaxation <= 1.0) ||
+      !(EngineMatchingOptions.pressurePerturbation > 0.0) ||
+      !(EngineMatchingOptions.maxPressureStep > 0.0)) {
+
+    SU2_MPI::Error(
+        "Invalid engine mass-matching parameters.",
+        CURRENT_FUNCTION
+    );
+
+  }
+
+
+  /*--------------------------------------------------*/
+  /*            IDENTIFY ENGINE MARKERS               */
+  /*--------------------------------------------------*/
+
+  const string IntakeTag =
+      config->GetNetThrustIntake();
+
+  const string BypassTag = "fan_outlet";
+
+  const string CoreTag = "core_outlet";
+
+
+  /*
+   * Index convention:
+   *
+   * 0 : Engine intake
+   * 1 : Bypass discharge
+   * 2 : Core discharge
+   */
+
+  su2double LocalMassFlow[3] = {0.0};
+
+  su2double GlobalMassFlow[3] = {0.0};
+
+
+  /*--- Count owned boundary vertices for validation. ---*/
+
+  unsigned long LocalCount[3] = {0};
+
+  unsigned long GlobalCount[3] = {0};
+
+
+  /*--------------------------------------------------*/
+  /*          LOCAL MASS-FLOW INTEGRATION             */
+  /*--------------------------------------------------*/
+
+  for (unsigned short iMarker = 0;
+       iMarker < config->GetnMarker_All();
+       ++iMarker) {
+
+    const string MarkerTag =
+        config->GetMarker_All_TagBound(iMarker);
+
+
+    /*--- Identify the corresponding engine surface. ---*/
+
+    int EngineMarker = -1;
+
+    if (MarkerTag == IntakeTag)
+      EngineMarker = 0;
+
+    else if (MarkerTag == BypassTag)
+      EngineMarker = 1;
+
+    else if (MarkerTag == CoreTag)
+      EngineMarker = 2;
+
+
+    /*--- Ignore boundaries unrelated to the engine. ---*/
+
+    if (EngineMarker < 0)
+      continue;
+
+
+    /*--- Loop over vertices belonging to this marker. ---*/
+
+    for (unsigned long iVertex = 0;
+         iVertex < geometry->nVertex[iMarker];
+         ++iVertex) {
+
+      const unsigned long iPoint =
+
+          geometry->vertex[iMarker][iVertex]
+                  ->GetNode();
+
+
+      /*--- Exclude halo nodes to avoid double counting. ---*/
+
+      if (!geometry->nodes->GetDomain(iPoint))
+        continue;
+
+
+      ++LocalCount[EngineMarker];
+
+
+      /*--- Obtain the boundary area vector. ---*/
+
+      su2double Normal[MAXNDIM] = {0.0};
+
+      geometry->vertex[iMarker][iVertex]
+              ->GetNormal(Normal);
+
+
+      /*--- Current primitive density. ---*/
+
+      const su2double Density =
+          nodes->GetDensity(iPoint);
+
+
+      /*
+       * SU2 stores the boundary normal using the
+       * inward-facing convention.
+       *
+       * Negate the normal to obtain the outward
+       * mass flux relative to the CFD domain.
+       */
+
+      su2double VelocityDotNormal = 0.0;
+
+      for (unsigned short iDim = 0;
+           iDim < nDim;
+           ++iDim) {
+
+        VelocityDotNormal -=
+
+            nodes->GetVelocity(iPoint, iDim)
+            * Normal[iDim];
+
+      }
+
+
+      /*--- Accumulate signed mass flow. ---*/
+
+      LocalMassFlow[EngineMarker] +=
+
+          Density * VelocityDotNormal;
+
+    }
+
+  }
+
+
+  /*--------------------------------------------------*/
+  /*                  MPI REDUCTION                   */
+  /*--------------------------------------------------*/
+
+  SU2_MPI::Allreduce(
+
+      LocalMassFlow,
+
+      GlobalMassFlow,
+
+      3,
+
+      MPI_DOUBLE,
+
+      MPI_SUM,
+
+      SU2_MPI::GetComm()
+
+  );
+
+
+  SU2_MPI::Allreduce(
+
+      LocalCount,
+
+      GlobalCount,
+
+      3,
+
+      MPI_UNSIGNED_LONG,
+
+      MPI_SUM,
+
+      SU2_MPI::GetComm()
+
+  );
+
+
+  /*--- Verify that all engine surfaces exist globally. ---*/
+
+  for (unsigned short i = 0; i < 3; ++i) {
+
+    if (GlobalCount[i] == 0) {
+
+      SU2_MPI::Error(
+          "Engine mass matching requires all three "
+          "engine boundary markers.",
+          CURRENT_FUNCTION
+      );
+
+    }
+
+  }
+
+
+  /*--------------------------------------------------*/
+  /*          DIMENSIONAL ENGINE MASS FLOWS           */
+  /*--------------------------------------------------*/
+
+  const su2double MassFlowRef =
+
+      config->GetDensity_Ref()
+      * config->GetVelocity_Ref();
+
+
+  /*
+   * Convert from the CFD outward-normal convention
+   * to positive physical engine flow directions.
+   */
+
+  const double MassInlet =
+
+      SU2_TYPE::GetValue(
+          GlobalMassFlow[0] * MassFlowRef
+      );
+
+
+  const double MassBypass =
+
+      SU2_TYPE::GetValue(
+          -GlobalMassFlow[1] * MassFlowRef
+      );
+
+
+  const double MassCore =
+
+      SU2_TYPE::GetValue(
+          -GlobalMassFlow[2] * MassFlowRef
+      );
+
+
+  /*--------------------------------------------------*/
+  /*           CURRENT FAN-FACE PRESSURE              */
+  /*--------------------------------------------------*/
+
+  const double CurrentPressure =
+
+      SU2_TYPE::GetValue(
+          config->GetOutlet_Pressure(IntakeTag)
+      );
+
+
+  /*--------------------------------------------------*/
+  /*          ENGINE MASS-MATCHING ALGORITHM          */
+  /*--------------------------------------------------*/
+
+  const double NewPressure =
+
+      CEngineMatching::Update(
+
+          MassInlet,
+
+          MassBypass,
+
+          MassCore,
+
+          CurrentPressure,
+
+          EngineMatchingOptions,
+
+          EngineMatchingState
+
+      );
+
+
+  /*--- Do not apply an invalid pressure correction. ---*/
+
+  if (!EngineMatchingState.valid) {
+
+    if (rank == MASTER_NODE) {
+
+      cout << "Warning: Invalid engine mass-flow "
+           << "evaluation. Pressure update skipped."
+           << endl;
+
+    }
+
+    return;
+
+  }
+
+
+  /*--------------------------------------------------*/
+  /*             UPDATE BOUNDARY PRESSURE             */
+  /*--------------------------------------------------*/
+
+  if (NewPressure != CurrentPressure) {
+
+    config->SetOutlet_Pressure(
+
+        NewPressure,
+
+        IntakeTag
+
+    );
+
+  }
+
+}
+
 void CEulerSolver::CommonPreprocessing(CGeometry *geometry, CSolver **solver_container, CConfig *config, unsigned short iMesh,
                                        unsigned short iRKStep, unsigned short RunTime_EqSystem, bool Output) {
 
@@ -1590,8 +1989,7 @@ void CEulerSolver::CommonPreprocessing(CGeometry *geometry, CSolver **solver_con
       SetFarfield_AoA(geometry, solver_container, config, iMesh, Output);
     }
 
-    /*--- Match engine intake and discharge mass flow
-      on the finest multigrid level. ---*/
+    /*--- Perform iterative engine mass-flow matching. ---*/
 
     if (config->GetEngine_MassMatching() &&
     iMesh == MESH_0 &&
